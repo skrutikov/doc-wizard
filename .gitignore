@@ -1,0 +1,11 @@
+# Runtime-generated knowledge and optional local model assets
+documents/
+models/
+.env
+.env.local
+**/.venv/
+**/node_modules/
+**/dist/
+**/__pycache__/
+**/.pytest_cache/
+*.pyc

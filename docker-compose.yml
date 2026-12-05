@@ -1,0 +1,116 @@
+name: doc-wizard
+
+services:
+  # Ollama is private to the Compose network; do not expose its unauthenticated API.
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 15s
+
+  # One-shot setup: pull missing models into the persistent Ollama volume.
+  ollama-init:
+    image: ollama/ollama:latest
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ "$$SKIP_MODEL_PULL" = "true" ]; then
+          echo "Skipping large language-model downloads for CI."
+          exit 0
+        fi
+        ollama pull "$$EMBEDDING_MODEL"
+        ollama pull "$$CHAT_MODEL"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-embeddinggemma}
+      CHAT_MODEL: ${CHAT_MODEL:-gemma3:4b}
+      SKIP_MODEL_PULL: ${SKIP_MODEL_PULL:-false}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  # One-shot bootstrap: use real LFS vectors if present, otherwise embed
+  # the bundled demo vault automatically. No Git LFS client required.
+  knowledge-init:
+    image: doc-wizard-ingest:local
+    build:
+      context: .
+      dockerfile: Ingest/Dockerfile
+    entrypoint: ["python", "-m", "Ingest.bootstrap_index"]
+    environment:
+      KNOWLEDGE_BASE_DIR: /data/knowledge
+      OLLAMA_API_SERVER_URL: http://ollama:11434
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-embeddinggemma}
+    volumes:
+      - knowledge-data:/data/knowledge
+    depends_on:
+      ollama-init:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # Run only on demand: docker compose run --rm ingest /inputs/my.pdf
+  ingest:
+    profiles: ["tools"]
+    image: doc-wizard-ingest:local
+    build:
+      context: .
+      dockerfile: Ingest/Dockerfile
+    environment:
+      KNOWLEDGE_BASE_DIR: /data/knowledge
+      OLLAMA_API_SERVER_URL: http://ollama:11434
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-embeddinggemma}
+    volumes:
+      - knowledge-data:/data/knowledge
+      - ./documents:/inputs:ro
+    depends_on:
+      ollama-init:
+        condition: service_completed_successfully
+
+  backend:
+    build:
+      context: .
+      dockerfile: Backend/Dockerfile
+    environment:
+      KNOWLEDGE_BASE_DIR: /data/knowledge
+      OLLAMA_API_SERVER_URL: http://ollama:11434
+      CHAT_MODEL: ${CHAT_MODEL:-gemma3:4b}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-embeddinggemma}
+      MIN_SIMILARITY: ${MIN_SIMILARITY:-0.30}
+      TOP_K: ${TOP_K:-3}
+    volumes:
+      - knowledge-data:/data/knowledge
+    depends_on:
+      knowledge-init:
+        condition: service_completed_successfully
+      ollama:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5001:5001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5001/', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Frontend/Dockerfile
+      args:
+        VITE_BACKEND_URL: /api
+    ports:
+      - "127.0.0.1:8081:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  knowledge-data:
+  ollama-data:

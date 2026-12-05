@@ -1,0 +1,13 @@
+**/.git
+**/.venv
+**/backendenv
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/*.pyc
+Backend/XTTS-v2
+models/
+documents/
+*.env
+.env

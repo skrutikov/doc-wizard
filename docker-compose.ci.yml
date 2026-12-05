@@ -1,0 +1,18 @@
+# CI only: skip downloads and index generation; test HTTP routing.
+services:
+  ollama:
+    image: python:3.10-slim
+    entrypoint: ["python", "-m", "http.server", "11434", "--bind", "0.0.0.0"]
+    command: []
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:11434/', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  ollama-init:
+    image: python:3.10-slim
+    entrypoint: ["python", "-c"]
+    command: ["print('CI: skipping model pull')"]
+  knowledge-init:
+    entrypoint: ["python", "-c"]
+    command: ["print('CI: skipping real embeddings')"]
