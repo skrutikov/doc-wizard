@@ -13,3 +13,7 @@ docker compose up -d backend frontend
 ```
 
 The index is loaded on backend startup/first query. Changing the embedding model requires rebuilding the index. Do not load untrusted pickle files. No user uploads, citations, authentication or public deployment yet. Sessions are held in memory.
+
+## Infrastructure
+
+See [VPS provisioning](infra/ansible/README.md) for the initial Ubuntu server setup. No production deployment is enabled yet.

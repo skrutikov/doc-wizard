@@ -1,7 +1,7 @@
 name: DocWizard CI
 on:
   push:
-    branches: [main, "refactor/**"]
+    branches: [main, setup, "refactor/**"]
   pull_request:
 jobs:
   backend:
@@ -49,3 +49,13 @@ jobs:
         run: docker compose logs
       - if: always()
         run: docker compose down -v
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r infra/ansible/requirements.txt
+      - run: ansible-playbook -i inventory.example.ini bootstrap.yml --syntax-check
+        working-directory: infra/ansible

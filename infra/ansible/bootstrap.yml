@@ -1,0 +1,140 @@
+---
+# Phase 1: bootstrap a fresh Ubuntu VPS over verified SSH.
+# Do not disable existing SSH access or enable firewall rules here.
+- name: Provision DocWizard host
+  hosts: vps
+  become: true
+  gather_facts: true
+  vars:
+    admin_user: docadmin
+  pre_tasks:
+    - name: Require Ubuntu 24.04 and explicit local public key
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '24.04'
+          - admin_public_key_file is defined
+          - admin_user != 'root'
+        fail_msg: Supply admin_public_key_file and use Ubuntu 24.04.
+    - name: Validate the local SSH public key
+      ansible.builtin.assert:
+        that:
+          - (lookup('ansible.builtin.file', admin_public_key_file) | trim).startswith('ssh-ed25519 ')
+        fail_msg: Supply an Ed25519 public key (.pub), never the private key.
+  tasks:
+    - name: Install base administration packages
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - git
+          - sudo
+          - ufw
+          - unattended-upgrades
+          - python3
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create key-only administrator account
+      ansible.builtin.user:
+        name: "{{ admin_user }}"
+        shell: /bin/bash
+        create_home: true
+        password_lock: true
+        state: present
+
+    - name: Create administrator SSH directory
+      ansible.builtin.file:
+        path: "/home/{{ admin_user }}/.ssh"
+        state: directory
+        owner: "{{ admin_user }}"
+        group: "{{ admin_user }}"
+        mode: "0700"
+
+    - name: Add administrator public key without replacing existing keys
+      ansible.builtin.lineinfile:
+        path: "/home/{{ admin_user }}/.ssh/authorized_keys"
+        line: "{{ lookup('ansible.builtin.file', admin_public_key_file) | trim }}"
+        create: true
+        owner: "{{ admin_user }}"
+        group: "{{ admin_user }}"
+        mode: "0600"
+
+    - name: Grant administrator sudo access for Ansible
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/90-docwizard-admin"
+        content: "{{ admin_user }} ALL=(ALL:ALL) NOPASSWD: ALL\n"
+        owner: root
+        group: root
+        mode: "0440"
+        validate: /usr/sbin/visudo -cf %s
+
+    - name: Create APT keyring directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Download Docker official APT signing key
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Read Debian architecture
+      ansible.builtin.command: dpkg --print-architecture
+      register: docker_arch
+      changed_when: false
+
+    - name: Configure Docker official APT repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/docker.sources
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          Types: deb
+          URIs: https://download.docker.com/linux/ubuntu
+          Suites: {{ ansible_facts.distribution_release }}
+          Components: stable
+          Architectures: {{ docker_arch.stdout }}
+          Signed-By: /etc/apt/keyrings/docker.asc
+
+    - name: Install Docker Engine and Compose v2
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+        update_cache: true
+
+    - name: Enable Docker service
+      ansible.builtin.systemd_service:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Enable unattended security upgrades
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+
+    - name: Verify Docker Compose
+      ansible.builtin.command: docker compose version
+      changed_when: false
+      register: compose_version
+
+    - name: Report Compose version
+      ansible.builtin.debug:
+        var: compose_version.stdout
