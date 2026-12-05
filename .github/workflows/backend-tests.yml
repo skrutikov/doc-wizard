@@ -59,3 +59,5 @@ jobs:
       - run: pip install -r infra/ansible/requirements.txt
       - run: ansible-playbook -i inventory.example.ini bootstrap.yml --syntax-check
         working-directory: infra/ansible
+      - run: ansible-playbook -i inventory.example.ini harden.yml --syntax-check
+        working-directory: infra/ansible

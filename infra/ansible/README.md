@@ -37,3 +37,36 @@ sudo -n docker info
 Only after verifying a fresh administrator login and sudo access should SSH password/root access be disabled and firewall rules enabled. Keep provider console recovery access available. Docker group membership is intentionally avoided. Do not expose Ollama or the backend directly. The current Compose services bind HTTP ports to loopback only; use an SSH tunnel for private tests. A reverse proxy, authentication, rate limiting, DNS and CI/CD deployment are subsequent steps.
 
 The inventory is local and ignored by Git. CI checks the playbook syntax without accessing any VPS.
+
+## Phase 2: hardening
+
+Keep a working SSH session open and ensure Contabo console recovery is available.
+Use a dedicated passphrase-protected admin key with ssh-agent. From the local
+controller, verify a fresh login using only that key and passwordless sudo:
+
+```bash
+ssh -i ~/.ssh/docwizard_admin -o IdentitiesOnly=yes -o BatchMode=yes docadmin@SERVER_IP 'sudo -n id -u'
+```
+
+Expected output: `0`. Then from `infra/ansible` in the active virtual environment:
+
+```bash
+ansible-playbook -i inventory.ini harden.yml -u docadmin --private-key ~/.ssh/docwizard_admin -e confirm_hardening=true
+```
+
+The playbook permits SSH before enabling UFW, validates SSH configuration before
+reloading (restores the changed drop-in if validation fails), reconnects, and
+sets up a 4 GiB swapfile if no other swap is active. It configures Docker's local
+logging driver for new containers (20 MB x 3 files), preserving unrelated daemon
+settings and refusing to change them while containers are running.
+Keep the existing SSH session open until a separate fresh login succeeds.
+UFW does not necessarily filter Docker-published ports: keep application port
+bindings on 127.0.0.1 and never publish Ollama. Existing UFW rules are not erased.
+Only SSH is intended to be externally accessible at this stage on a fresh host.
+No HTTP/HTTPS ports are opened. The provider firewall is managed separately.
+Swap is an emergency buffer, not additional fast model memory.
+
+Run again to verify configuration convergence. The SSH reload and reconnect are
+deliberate each time. If SSH fails after reload, use the existing open session
+or provider console to inspect `/etc/ssh/sshd_config.d/00-docwizard-hardening.conf`,
+validate with `sudo sshd -t`, and reload `sudo systemctl reload ssh` after correction.
