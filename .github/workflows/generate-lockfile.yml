@@ -1,0 +1,28 @@
+name: Generate frontend lockfile
+on:
+  push:
+    branches: [fix-dependencies]
+permissions:
+  contents: read
+jobs:
+  generate-lockfile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Resolve dependencies
+        working-directory: frontend
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Export generated lockfile
+        working-directory: frontend
+        run: |
+          node -e 'const s=require("fs").readFileSync("package-lock.json","utf8"); for(let i=0;i<s.length;i+=2000) console.log("LOCK_CHUNK:"+JSON.stringify(s.slice(i,i+2000))); console.log("LOCK_END:"+s.length)'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-lockfile
+          path: frontend/package-lock.json
+      - name: Verify clean installation and frontend build
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund && npm run build
