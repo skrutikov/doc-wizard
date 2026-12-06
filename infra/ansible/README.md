@@ -70,3 +70,36 @@ Run again to verify configuration convergence. The SSH reload and reconnect are
 deliberate each time. If SSH fails after reload, use the existing open session
 or provider console to inspect `/etc/ssh/sshd_config.d/00-docwizard-hardening.conf`,
 validate with `sudo sshd -t`, and reload `sudo systemctl reload ssh` after correction.
+
+## Phase 3: authenticated HTTPS reverse proxy
+
+First deploy the Compose stack and verify `http://127.0.0.1:8081/api/` on
+the VPS. Set the DNS A record for the site to the VPS IPv4 address. Do not
+publish backend or Ollama ports. From the local controller (SSH agent loaded):
+
+```bash
+ansible-playbook -i inventory.ini publish.yml -u docadmin --private-key ~/.ssh/docwizard_admin -e confirm_publish=true
+```
+
+The playbook prompts privately for a separate website password and confirmation.
+Use 16-72 printable ASCII characters, preferably a randomly generated password
+from a password manager. The default website user is `demo`. Do not pass
+passwords as CLI extra vars or commit them. Ansible hashes the password on
+the server and stores only the bcrypt hash in the Caddyfile (root:caddy 0640).
+Rerunning rotates the hash and reloads Caddy; enter the intended password again.
+Caddy is installed from its official signed APT repository and runs as a host
+systemd service. This initial playbook owns the entire single-site Caddyfile;
+it creates backups, and must be adapted before hosting additional sites.
+It limits request body size to 32 KB (not a request-rate limit), strips the
+website Authorization header before proxying, and only opens TCP 80/443
+after validating the authenticated configuration. Caddy obtains and renews
+TLS certificates automatically. Ensure provider firewall permits TCP 80/443.
+
+The playbook checks the HTTPS API returns 401 without credentials and 200 with
+credentials, validating the public TLS certificate in both cases.
+If TLS provisioning is delayed, inspect `sudo journalctl -u caddy -n 100 --no-pager`
+and check DNS (including any unwanted AAAA record), network reachability and
+`sudo ufw status`. Test from a separate client too. Keep this deployment
+password-protected: request-rate limits, concurrency controls and production
+authentication are not implemented by this playbook. Do not remove authentication
+until abuse protection is implemented and tested.

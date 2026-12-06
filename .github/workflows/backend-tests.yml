@@ -61,3 +61,5 @@ jobs:
         working-directory: infra/ansible
       - run: ansible-playbook -i inventory.example.ini harden.yml --syntax-check
         working-directory: infra/ansible
+      - run: ansible-playbook -i inventory.example.ini publish.yml --syntax-check
+        working-directory: infra/ansible
