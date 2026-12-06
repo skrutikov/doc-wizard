@@ -12,11 +12,11 @@ jobs:
         with:
           python-version: "3.10"
       - run: pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -r Backend/requirements-test.txt
+      - run: pip install -r backend/requirements-test.txt
       - run: python -m pytest -q
-        working-directory: Backend
-      - run: PYTHONPATH=.. python -m pytest -q ../Ingest/tests
-        working-directory: Backend
+        working-directory: backend
+      - run: PYTHONPATH=.. python -m pytest -q ../ingest/tests
+        working-directory: backend
   frontend:
     runs-on: ubuntu-24.04
     steps:
@@ -25,11 +25,11 @@ jobs:
         with:
           node-version: "22"
       - run: npm install --no-audit --no-fund && npm run build
-        working-directory: Frontend
+        working-directory: frontend
       - run: npx playwright install --with-deps chromium
-        working-directory: Frontend
+        working-directory: frontend
       - run: npm run test:browser
-        working-directory: Frontend
+        working-directory: frontend
   docker:
     runs-on: ubuntu-24.04
     env:
@@ -37,8 +37,8 @@ jobs:
       SKIP_MODEL_PULL: "true"
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose config --quiet && bash -n start.sh && bash -n infra/deploy.sh
-      - run: python -m unittest discover -s infra -p "test_*.py"
+      - run: docker compose config --quiet && bash -n start_gpu.sh && for script in deployment/scripts/*.sh; do bash -n "$script" || exit 1; done
+      - run: python -m unittest discover -s deployment/scripts -p "test_*.py"
       - name: Validate release Compose configuration
         env:
           DOCWIZARD_BACKEND_IMAGE: ghcr.io/skrutikov/doc-wizard-backend@sha256:1111111111111111111111111111111111111111111111111111111111111111
@@ -64,13 +64,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r infra/ansible/requirements.txt
+      - run: pip install -r deployment/ansible/requirements.txt
       - run: ansible-playbook -i inventory.example.ini bootstrap.yml --syntax-check
-        working-directory: infra/ansible
+        working-directory: deployment/ansible
       - run: ansible-playbook -i inventory.example.ini harden.yml --syntax-check
-        working-directory: infra/ansible
+        working-directory: deployment/ansible
       - run: ansible-playbook -i inventory.example.ini publish.yml --syntax-check
-        working-directory: infra/ansible
+        working-directory: deployment/ansible
   publish:
     needs: [backend, frontend, docker, infrastructure]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci-cd')
@@ -82,11 +82,11 @@ jobs:
       matrix:
         include:
           - component: backend
-            dockerfile: Backend/Dockerfile
+            dockerfile: backend/Dockerfile
           - component: frontend
-            dockerfile: Frontend/Dockerfile
+            dockerfile: frontend/Dockerfile
           - component: ingest
-            dockerfile: Ingest/Dockerfile
+            dockerfile: ingest/Dockerfile
     steps:
       - uses: actions/checkout@v4
       - name: Authenticate to GHCR
@@ -119,7 +119,7 @@ jobs:
           pattern: image-metadata-*
           path: image-metadata
           merge-multiple: true
-      - run: python3 infra/release_manifest.py create "$GITHUB_SHA" image-metadata release.json
+      - run: python3 deployment/scripts/release_manifest.py create "$GITHUB_SHA" image-metadata release.json
       - uses: actions/upload-artifact@v4
         with:
           name: release-manifest

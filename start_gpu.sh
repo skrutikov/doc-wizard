@@ -9,7 +9,7 @@ case "${1:-}" in
   --gpu) mode=gpu ;;
   --cpu) mode=cpu ;;
   "") ;;
-  *) echo "Usage: ./start.sh [--cpu|--gpu] (or GPU_MODE=auto|cpu|gpu)" >&2; exit 2 ;;
+  *) echo "Usage: ./start_gpu.sh [--cpu|--gpu] (or GPU_MODE=auto|cpu|gpu)" >&2; exit 2 ;;
 esac
 case "$mode" in
   auto|cpu|gpu) ;;

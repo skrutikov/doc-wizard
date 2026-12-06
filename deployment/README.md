@@ -1,4 +1,4 @@
-# Infrastructure
+# Deployment
 
 Deploy DocWizard on Ubuntu 24.04 using Ansible, Docker Compose and Caddy.
 
@@ -25,25 +25,21 @@ git clone https://github.com/skrutikov/doc-wizard.git
 cd doc-wizard
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r infra/ansible/requirements.txt
-cd infra/ansible
+pip install -r deployment/ansible/requirements.txt
+cd deployment/ansible
 cp inventory.example.ini inventory.ini
 ```
 
-Set `ansible_host` in `inventory.ini` to the VPS IP address.
+Set `ansible_host` in `inventory.ini` to the VPS IP address. For an existing checkout, move the ignored inventory from `infra/ansible/inventory.ini` to `deployment/ansible/inventory.ini` instead of creating a new one.
 
-Run the following Ansible commands from `infra/ansible` on the local machine. If deploying a non-default branch, check it out in both clones.
+Return to the repository root (`cd ../..`). Run the setup scripts from there on the local machine. If deploying a non-default branch, check it out in both clones.
 
 ## 2. Bootstrap the VPS
 
 `bootstrap.yml` creates the `docadmin` administrator with passwordless sudo, installs Docker and Compose, and enables automatic security updates.
 
 ```bash
-ansible -i inventory.ini vps -u root --private-key ~/.ssh/docwizard_admin -m ping
-
-ansible-playbook -i inventory.ini bootstrap.yml \
-  -u root --private-key ~/.ssh/docwizard_admin \
-  -e "admin_public_key_file=$HOME/.ssh/docwizard_admin.pub"
+./deployment/scripts/setup_vm.sh bootstrap
 ```
 
 Verify the new administrator before hardening:
@@ -60,9 +56,7 @@ ssh -i ~/.ssh/docwizard_admin -o IdentitiesOnly=yes -o BatchMode=yes \
 Keep an existing SSH session open until a fresh `docadmin` login succeeds.
 
 ```bash
-ansible-playbook -i inventory.ini harden.yml \
-  -u docadmin --private-key ~/.ssh/docwizard_admin \
-  -e confirm_hardening=true
+./deployment/scripts/setup_vm.sh harden -e confirm_hardening=true
 ```
 
 ## 4. Deploy DocWizard
@@ -87,10 +81,10 @@ Expected API response: `{"status":"ok"}`.
 To test privately, open a separate terminal on the local machine:
 
 ```bash
-ssh -i ~/.ssh/docwizard_admin -N -L 8082:127.0.0.1:8081 docadmin@SERVER_IP
+./deployment/scripts/open_access_to_vm.sh SERVER_IP
 ```
 
-Open http://localhost:8082.
+Open http://localhost:8082. Press Ctrl+C to close the tunnel.
 
 ## 5. Configure DNS
 
@@ -104,12 +98,10 @@ nslookup doc-wizard.krutikov.com
 
 `publish.yml` installs Caddy as a host service, configures HTTP Basic Authentication, opens ports 80 and 443, and verifies HTTPS access. Caddy manages TLS certificates automatically.
 
-From `infra/ansible` on the local machine:
+From the repository root on the local machine:
 
 ```bash
-ansible-playbook -i inventory.ini publish.yml \
-  -u docadmin --private-key ~/.ssh/docwizard_admin \
-  -e confirm_publish=true -e demo_user=testuser
+./deployment/scripts/setup_vm.sh publish -e confirm_publish=true -e demo_user=testuser
 ```
 
 Enter and confirm a website password (16–72 printable ASCII characters). The username defaults to `demo` if `demo_user` is omitted. For a different hostname, add `-e docwizard_domain=YOUR_HOSTNAME`.
@@ -137,7 +129,7 @@ cd ~/doc-wizard
 git fetch origin
 git switch ci-cd
 git pull --ff-only
-sudo bash infra/deploy.sh ~/release.json
+sudo bash deployment/scripts/deploy.sh ~/release.json
 ```
 
 Use the checkout matching the release's source commit. The script pulls digest-pinned images, checks the HTTP endpoints and saves the last successful manifest in `.docwizard-release.json`. If deployment fails, it attempts to restore that manifest or the original locally built stack on first deployment.

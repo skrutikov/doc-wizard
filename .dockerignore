@@ -6,7 +6,7 @@
 **/__pycache__
 **/.pytest_cache
 **/*.pyc
-Backend/XTTS-v2
+backend/XTTS-v2
 models/
 documents/
 *.env

@@ -11,6 +11,7 @@ models/
 *.pyc
 
 # Local infrastructure inventory; never commit SSH keys or credentials.
+deployment/ansible/inventory.ini
 infra/ansible/inventory.ini
 
 # Local deployment state

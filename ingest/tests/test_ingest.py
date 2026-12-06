@@ -1,6 +1,6 @@
 import pickle
 
-from Ingest import ingest
+from ingest import ingest
 
 
 def test_chunk_size():

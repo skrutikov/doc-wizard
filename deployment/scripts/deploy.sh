@@ -7,7 +7,7 @@ if [[ $# != 1 || ! -f "$1" ]]; then
     exit 2
 fi
 manifest="$(realpath "$1")"
-cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.."
+cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../.."
 state=.docwizard-release.json
 exec 9>.docwizard-deploy.lock
 flock -n 9 || { echo "Another deployment is running" >&2; exit 1; }
@@ -16,12 +16,12 @@ flock -n 9 || { echo "Another deployment is running" >&2; exit 1; }
 candidate="$(mktemp)"
 trap 'rm -f "$candidate"' EXIT
 cp "$manifest" "$candidate"
-release_values="$(python3 infra/release_manifest.py env "$candidate")"
+release_values="$(python3 deployment/scripts/release_manifest.py env "$candidate")"
 release_commit="$(head -n 1 <<< "$release_values")"
 
 compose_release() (
     local values
-    values="$(python3 infra/release_manifest.py env "$1")" || exit 1
+    values="$(python3 deployment/scripts/release_manifest.py env "$1")" || exit 1
     shift
     local -a fields
     mapfile -t fields <<< "$values"
@@ -45,7 +45,7 @@ health() {
 }
 
 if [[ -f "$state" ]]; then
-    python3 infra/release_manifest.py env "$state" >/dev/null
+    python3 deployment/scripts/release_manifest.py env "$state" >/dev/null
 fi
 
 # Pull every application image by digest before touching running containers.

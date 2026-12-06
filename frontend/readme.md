@@ -13,7 +13,7 @@ docker compose up -d backend
 Then run the frontend (Node.js 22):
 
 ```bash
-cd Frontend
+cd frontend
 npm install
 npm run dev
 ```
