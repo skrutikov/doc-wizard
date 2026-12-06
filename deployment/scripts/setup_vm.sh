@@ -3,14 +3,14 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 bootstrap|harden|publish [ANSIBLE_EXTRA_ARGS...]"
+    echo "Usage: $0 bootstrap|harden|publish|cd [ANSIBLE_EXTRA_ARGS...]"
 }
 if [[ $# -lt 1 ]]; then usage >&2; exit 2; fi
 phase="$1"
 shift
 case "$phase" in
     -h|--help) usage; exit 0 ;;
-    bootstrap|harden|publish) ;;
+    bootstrap|harden|publish|cd) ;;
     *) usage >&2; exit 2 ;;
 esac
 repo_root="$(cd -- "$(dirname -- "$0")/../.." && pwd)"
@@ -31,5 +31,8 @@ case "$phase" in
         ;;
     publish)
         ansible-playbook publish.yml "${common[@]}" -u docadmin "$@"
+        ;;
+    cd)
+        ansible-playbook enable-cd.yml "${common[@]}" -u docadmin "$@"
         ;;
 esac

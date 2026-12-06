@@ -18,3 +18,6 @@ infra/ansible/inventory.ini
 .docwizard-release.json
 .docwizard-release.json.tmp
 .docwizard-deploy.lock
+
+.docwizard-previous-release.json
+.docwizard-previous-release.json.tmp

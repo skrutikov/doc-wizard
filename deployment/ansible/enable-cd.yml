@@ -1,0 +1,173 @@
+---
+- name: Install restricted DocWizard CI deployment access
+  hosts: vps
+  become: true
+  gather_facts: true
+  vars:
+    release_root: /opt/docwizard-release
+    existing_root: /home/docadmin/doc-wizard
+    deploy_user: docdeploy
+  pre_tasks:
+    - name: Require explicit approval and a hardened Ubuntu host
+      ansible.builtin.assert:
+        that:
+          - confirm_cd | default(false) | bool
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '24.04'
+          - deploy_public_key_file is defined
+
+    - name: Read dedicated SSH public key on the controller
+      ansible.builtin.set_fact:
+        deploy_public_key: "{{ lookup('ansible.builtin.file', deploy_public_key_file) | trim }}"
+
+    - name: Validate key format
+      ansible.builtin.assert:
+        that:
+          - deploy_public_key is match('^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( [^\\r\\n]*)?$')
+
+    - name: Require a working existing deployment
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8081/api/
+        status_code: 200
+        return_content: true
+      register: existing_health
+      failed_when: existing_health.status != 200 or existing_health.json.status | default('') != 'ok'
+
+    - name: Inspect existing release manifest
+      ansible.builtin.stat:
+        path: "{{ existing_root }}/.docwizard-release.json"
+      register: initial_release
+
+    - name: Inspect managed release manifest
+      ansible.builtin.stat:
+        path: "{{ release_root }}/.docwizard-release.json"
+      register: managed_release
+
+    - name: Require a verified manual release before migrating
+      ansible.builtin.assert:
+        that:
+          - managed_release.stat.exists or initial_release.stat.exists
+        fail_msg: Deploy and verify a digest-pinned release manually before enabling CI deployment.
+
+  tasks:
+    - name: Create restricted deployment account without Docker or sudo group membership
+      ansible.builtin.user:
+        name: "{{ deploy_user }}"
+        shell: /bin/sh
+        home: /var/lib/docwizard-deploy
+        create_home: false
+        password_lock: true
+        groups: ""
+        append: false
+
+    - name: Create root-owned directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: /var/lib/docwizard-deploy, mode: "0755"}
+        - {path: /var/lib/docwizard-deploy/.ssh, mode: "0755"}
+        - {path: "{{ release_root }}", mode: "0700"}
+        - {path: "{{ release_root }}/deployment", mode: "0700"}
+        - {path: "{{ release_root }}/deployment/scripts", mode: "0700"}
+
+    - name: Install trusted Compose files
+      ansible.builtin.copy:
+        src: "../../{{ item }}"
+        dest: "{{ release_root }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop:
+        - docker-compose.yml
+        - docker-compose.prod.yml
+
+    - name: Check existing application environment
+      ansible.builtin.stat:
+        path: "{{ existing_root }}/.env"
+      register: existing_env
+
+    - name: Preserve existing application environment
+      ansible.builtin.copy:
+        src: "{{ existing_root }}/.env"
+        dest: "{{ release_root }}/.env"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when: existing_env.stat.exists
+      no_log: true
+
+    - name: Install trusted release scripts
+      ansible.builtin.copy:
+        src: "../scripts/{{ item }}"
+        dest: "{{ release_root }}/deployment/scripts/{{ item }}"
+        owner: root
+        group: root
+        mode: "0700"
+      loop:
+        - deploy.sh
+        - release_manifest.py
+
+    - name: Import the last successful release only on first installation
+      ansible.builtin.copy:
+        src: "{{ existing_root }}/.docwizard-release.json"
+        dest: "{{ release_root }}/.docwizard-release.json"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+        force: false
+      when: not managed_release.stat.exists
+
+    - name: Validate managed release manifest
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ release_root }}/deployment/scripts/release_manifest.py"
+          - env
+          - "{{ release_root }}/.docwizard-release.json"
+      changed_when: false
+
+    - name: Install root-owned SSH gateway
+      ansible.builtin.copy:
+        src: ../scripts/deploy_gateway.py
+        dest: /usr/local/sbin/docwizard-deploy
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Allow only the argument-free deployment gateway through sudo
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/docwizard-deploy
+        owner: root
+        group: root
+        mode: "0440"
+        content: |
+          docdeploy ALL=(root) NOPASSWD: /usr/local/sbin/docwizard-deploy ""
+        validate: /usr/sbin/visudo -cf %s
+
+    - name: Install forced-command SSH key (no shell, PTY or forwarding)
+      ansible.builtin.copy:
+        dest: /var/lib/docwizard-deploy/.ssh/authorized_keys
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          restrict,command="/usr/bin/timeout 900 /usr/bin/sudo -n /usr/local/sbin/docwizard-deploy" {{ deploy_public_key }}
+
+    - name: Check SSH configuration
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+
+    - name: Report permissions
+      ansible.builtin.command: sudo -l -U docdeploy
+      register: deploy_permissions
+      changed_when: false
+
+    - name: Display deployment permissions
+      ansible.builtin.debug:
+        var: deploy_permissions.stdout_lines

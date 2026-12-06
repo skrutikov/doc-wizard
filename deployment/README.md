@@ -135,3 +135,51 @@ sudo bash deployment/scripts/deploy.sh ~/release.json
 Use the checkout matching the release's source commit. The script pulls digest-pinned images, checks the HTTP endpoints and saves the last successful manifest in `.docwizard-release.json`. If deployment fails, it attempts to restore that manifest or the original locally built stack on first deployment.
 
 To redeploy an earlier release, supply its downloaded manifest. The model and knowledge volumes are preserved. Rollback covers the three application images, not persistent data, Compose changes or the external Ollama image.
+
+## 8. Enable automatic deployment
+
+On the local machine, generate a dedicated CI SSH key (no passphrase for the noninteractive runner):
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/docwizard_deploy -C docwizard-ci -N ''
+./deployment/scripts/setup_vm.sh cd -e confirm_cd=true \
+  -e "deploy_public_key_file=$HOME/.ssh/docwizard_deploy.pub"
+```
+
+This installs root-owned deployment files under `/opt/docwizard-release`, imports the current verified manifest and creates `docdeploy` with a forced SSH command. It does not restart the application.
+
+In GitHub repository **Settings → Secrets and variables → Actions**, create:
+
+| Type | Name | Value |
+|---|---|---|
+| Secret | `DOCWIZARD_DEPLOY_SSH_KEY` | Contents of `~/.ssh/docwizard_deploy` |
+| Secret | `DOCWIZARD_SSH_KNOWN_HOSTS` | Verified SSH host key line for the VPS |
+| Variable | `DOCWIZARD_DEPLOY_HOST` | VPS IP or hostname matching the host key |
+| Variable | `DOCWIZARD_DEPLOY_BRANCH` | `ci-cd` for testing; `main` for production |
+
+Use `ssh-keyscan -t ed25519 SERVER_IP` to obtain the host key line and compare its fingerprint with the provider console before adding it.
+
+Test the restricted account from the local machine (invalid manifest, expected rejection):
+
+```bash
+printf '{}\n' | ssh -T -i ~/.ssh/docwizard_deploy -o IdentitiesOnly=yes docdeploy@SERVER_IP
+```
+
+Push a commit to the selected branch. The deploy job runs after image publication and sends only the release manifest over SSH. On the VPS, inspect the active release:
+
+```bash
+sudo cat /opt/docwizard-release/.docwizard-release.json
+```
+
+The root-owned Compose configuration and deployment scripts are updated only by rerunning the `cd` setup stage. After enabling CD, use the managed directory for manual deployment and rollback as well.
+
+## 9. Test rollback
+
+After two different releases have been deployed, execute on the VPS:
+
+```bash
+sudo bash /opt/docwizard-release/deployment/scripts/deploy.sh --test-rollback \
+  /opt/docwizard-release/.docwizard-previous-release.json
+```
+
+This deploys the previous images, verifies them, simulates a failed verification and restores the current images. Expect `Rollback test passed`. There may be a short interruption. The current manifest and persistent volumes are retained.

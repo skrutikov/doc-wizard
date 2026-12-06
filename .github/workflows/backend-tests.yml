@@ -71,6 +71,8 @@ jobs:
         working-directory: deployment/ansible
       - run: ansible-playbook -i inventory.example.ini publish.yml --syntax-check
         working-directory: deployment/ansible
+      - run: ansible-playbook -i inventory.example.ini enable-cd.yml --syntax-check
+        working-directory: deployment/ansible
   publish:
     needs: [backend, frontend, docker, infrastructure]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci-cd')
@@ -126,3 +128,40 @@ jobs:
           path: release.json
           if-no-files-found: error
           overwrite: true
+  deploy:
+    needs: release-manifest
+    if: github.event_name == 'push' && (github.ref_name == 'ci-cd' || github.ref_name == 'main') && github.ref_name == vars.DOCWIZARD_DEPLOY_BRANCH
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: docwizard-vps
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest
+      - name: Deploy exact image digests over restricted SSH
+        env:
+          DEPLOY_HOST: ${{ vars.DOCWIZARD_DEPLOY_HOST }}
+          DEPLOY_KEY: ${{ secrets.DOCWIZARD_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DOCWIZARD_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ -n "$DEPLOY_HOST" && -n "$DEPLOY_KEY" && -n "$KNOWN_HOSTS" ]]
+          head_sha="$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_REF" | cut -f1)"
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "Skipping stale release: branch head has moved"
+            exit 0
+          fi
+          python3 -c 'import json,os; assert json.load(open("release.json"))["commit"] == os.environ["GITHUB_SHA"]'
+          umask 077
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh -F /dev/null -T -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=3 "docdeploy@$DEPLOY_HOST" < release.json
