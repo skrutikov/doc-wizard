@@ -20,5 +20,8 @@
     "typescript": "5.9.2",
     "vite": "6.3.6",
     "@playwright/test": "1.56.1"
+  },
+  "overrides": {
+    "radix-ui": "1.8.1"
   }
 }
