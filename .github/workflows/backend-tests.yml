@@ -1,0 +1,65 @@
+name: DocWizard CI
+on:
+  push:
+    branches: [main, setup, "refactor/**"]
+  pull_request:
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r Backend/requirements-test.txt
+      - run: python -m pytest -q
+        working-directory: Backend
+      - run: PYTHONPATH=.. python -m pytest -q ../Ingest/tests
+        working-directory: Backend
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-audit --no-fund && npm run build
+        working-directory: Frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: Frontend
+      - run: npm run test:browser
+        working-directory: Frontend
+  docker:
+    runs-on: ubuntu-24.04
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml
+      SKIP_MODEL_PULL: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet && bash -n start.sh
+      - run: docker compose up --build -d
+      - run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8081/api/ | grep -q '"status":"ok"' && curl -fsS http://localhost:8081/ | grep -q DocWizard; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v
+  infrastructure:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r infra/ansible/requirements.txt
+      - run: ansible-playbook -i inventory.example.ini bootstrap.yml --syntax-check
+        working-directory: infra/ansible
+      - run: ansible-playbook -i inventory.example.ini harden.yml --syntax-check
+        working-directory: infra/ansible
+      - run: ansible-playbook -i inventory.example.ini publish.yml --syntax-check
+        working-directory: infra/ansible

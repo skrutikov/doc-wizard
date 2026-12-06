@@ -1,0 +1,4 @@
+# Optional GPU acceleration for local Ollama inference.
+services:
+  ollama:
+    gpus: all

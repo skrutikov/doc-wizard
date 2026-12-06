@@ -1,0 +1,173 @@
+---
+# Phase 3: expose only the authenticated reverse proxy.
+- name: Publish password-protected DocWizard through Caddy
+  hosts: vps
+  become: true
+  gather_facts: true
+  vars:
+    docwizard_domain: doc-wizard.krutikov.com
+    demo_user: demo
+  vars_prompt:
+    - name: demo_password
+      prompt: Choose a separate DocWizard website password (16-72 printable ASCII characters)
+      private: true
+      confirm: true
+  pre_tasks:
+    - name: Require explicit approval and a supported host
+      ansible.builtin.assert:
+        that:
+          - confirm_publish | default(false) | bool
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '24.04'
+          - docwizard_domain is match('^[a-zA-Z0-9][a-zA-Z0-9.-]+$')
+          - demo_user is match('^[a-zA-Z0-9_-]+$')
+        fail_msg: Run only on the hardened Ubuntu host with confirm_publish=true.
+
+    - name: Validate demo password without printing it
+      ansible.builtin.assert:
+        that:
+          - demo_password is defined
+          - demo_password is match('^[ -~]{16,72}$')
+      no_log: true
+
+    - name: Verify the local application is reachable
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8081/api/
+        status_code: 200
+        return_content: true
+      register: app_health
+      failed_when: app_health.status != 200 or app_health.json.status | default('') != 'ok'
+
+    - name: Verify the host firewall is already active
+      ansible.builtin.command: ufw status
+      register: ufw_status
+      changed_when: false
+      failed_when: "'Status: active' not in ufw_status.stdout"
+      environment:
+        LC_ALL: C
+
+  tasks:
+    - name: Install official Caddy repository prerequisites
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - debian-keyring
+          - debian-archive-keyring
+          - apt-transport-https
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Ensure APT keyring directory exists
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Fetch the Caddy stable repository signing key
+      ansible.builtin.get_url:
+        url: https://dl.cloudsmith.io/public/caddy/stable/gpg.key
+        dest: /etc/apt/keyrings/caddy-stable.asc
+        mode: "0644"
+
+    - name: Configure Caddy stable APT repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/caddy-stable.sources
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          Types: deb
+          URIs: https://dl.cloudsmith.io/public/caddy/stable/deb/debian
+          Suites: any-version
+          Components: main
+          Signed-By: /etc/apt/keyrings/caddy-stable.asc
+
+    - name: Install Caddy without starting the default website
+      ansible.builtin.apt:
+        name: caddy
+        state: present
+        update_cache: true
+        policy_rc_d: 101
+
+    - name: Hash the website password on the host without exposing it in command arguments
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/caddy
+          - hash-password
+        stdin: "{{ demo_password }}"
+        stdin_add_newline: true
+      register: demo_hash
+      changed_when: false
+      no_log: true
+
+    - name: Validate password hash format
+      ansible.builtin.assert:
+        that:
+          - demo_hash.stdout | trim is match('^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$')
+      no_log: true
+
+    - name: Install validated authenticated Caddy configuration
+      ansible.builtin.template:
+        src: Caddyfile.j2
+        dest: /etc/caddy/Caddyfile
+        owner: root
+        group: caddy
+        mode: "0640"
+        backup: true
+        validate: /usr/bin/caddy validate --config %s --adapter caddyfile
+      no_log: true
+      diff: false
+
+    - name: Allow HTTP and HTTPS after authentication is configured
+      ansible.builtin.command: "ufw allow {{ item }}/tcp"
+      loop:
+        - 80
+        - 443
+      register: ufw_web
+      changed_when: "'Skipping' not in ufw_web.stdout"
+      environment:
+        LC_ALL: C
+
+    - name: Enable and start Caddy
+      ansible.builtin.systemd_service:
+        name: caddy
+        enabled: true
+        state: started
+
+    - name: Reload Caddy configuration (password hash is freshly generated)
+      ansible.builtin.systemd_service:
+        name: caddy
+        state: reloaded
+
+    - name: Verify that the HTTPS site rejects unauthenticated requests
+      ansible.builtin.uri:
+        url: "https://{{ docwizard_domain }}/api/"
+        status_code: 401
+        follow_redirects: none
+        validate_certs: true
+      register: unauthenticated
+      until: unauthenticated.status | default(-1) == 401
+      retries: 12
+      delay: 5
+
+    - name: Verify authenticated API access with a valid TLS certificate
+      ansible.builtin.uri:
+        url: "https://{{ docwizard_domain }}/api/"
+        url_username: "{{ demo_user }}"
+        url_password: "{{ demo_password }}"
+        force_basic_auth: true
+        status_code: 200
+        follow_redirects: none
+        validate_certs: true
+        return_content: true
+      register: authenticated
+      failed_when: authenticated.status != 200 or authenticated.json.status | default('') != 'ok'
+      no_log: true
+
+    - name: Report protected deployment
+      ansible.builtin.debug:
+        msg: "HTTPS authentication verified for https://{{ docwizard_domain }} (user: {{ demo_user }})"

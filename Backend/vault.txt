@@ -1,0 +1,5 @@
+DocWizard is a demonstration of retrieval-augmented generation. It retrieves passages from a static knowledge base and passes them to a language model to answer questions.
+In this demo, documents are indexed offline. The application stores text chunks and their embeddings in a local index. No user uploads are supported yet.
+High availability reduces downtime through redundancy and recovery. Fault tolerance aims to continue operating despite component failures. Neither guarantees protection against every possible failure.
+A database backup is an independent recoverable copy of data. A snapshot on the same infrastructure is useful for rollback but is not a substitute for an independent backup.
+A reverse proxy receives incoming HTTP requests and forwards them to application services. TLS protects data in transit. Authentication and authorization remain separate responsibilities.
