@@ -10,7 +10,7 @@ MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.30"))
 TOP_K = int(os.getenv("TOP_K", "3"))
 
 # Keep these paths identical for indexing and inference. In Docker the
-# two containers share a volume; local development defaults to Backend/.
+# two containers share a volume; local development defaults to backend/.
 KNOWLEDGE_BASE_DIR = Path(os.getenv("KNOWLEDGE_BASE_DIR", str(BACKEND_DIR)))
 KNOWLEDGE_BASE_FILE_PATH = KNOWLEDGE_BASE_DIR / "vault.txt"
 KNOWLEDGE_BASE_EMBEDDINGS_FILE_PATH = KNOWLEDGE_BASE_DIR / "embeddings.emb"

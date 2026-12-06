@@ -11,7 +11,7 @@ from PyPDF2 import PdfReader
 
 # The ingestion tool is intentionally independent of FastAPI/PyTorch.
 ROOT_DIR = Path(__file__).resolve().parent.parent
-KNOWLEDGE_BASE_DIR = Path(os.getenv("KNOWLEDGE_BASE_DIR", str(ROOT_DIR / "Backend")))
+KNOWLEDGE_BASE_DIR = Path(os.getenv("KNOWLEDGE_BASE_DIR", str(ROOT_DIR / "backend")))
 KNOWLEDGE_BASE_FILE_PATH = KNOWLEDGE_BASE_DIR / "vault.txt"
 KNOWLEDGE_BASE_EMBEDDINGS_FILE_PATH = KNOWLEDGE_BASE_DIR / "embeddings.emb"
 OLLAMA_API_SERVER_URL = os.getenv("OLLAMA_API_SERVER_URL", "http://localhost:11434")

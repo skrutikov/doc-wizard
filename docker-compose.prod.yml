@@ -1,0 +1,14 @@
+# Use immutable application image references supplied by a validated release manifest.
+services:
+  backend:
+    build: !reset null
+    image: ${DOCWIZARD_BACKEND_IMAGE:?Set DOCWIZARD_BACKEND_IMAGE}
+  frontend:
+    build: !reset null
+    image: ${DOCWIZARD_FRONTEND_IMAGE:?Set DOCWIZARD_FRONTEND_IMAGE}
+  knowledge-init:
+    build: !reset null
+    image: ${DOCWIZARD_INGEST_IMAGE:?Set DOCWIZARD_INGEST_IMAGE}
+  ingest:
+    build: !reset null
+    image: ${DOCWIZARD_INGEST_IMAGE:?Set DOCWIZARD_INGEST_IMAGE}

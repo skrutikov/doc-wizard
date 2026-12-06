@@ -1,7 +1,7 @@
 name: DocWizard CI
 on:
   push:
-    branches: [main, setup, "refactor/**"]
+    branches: [main, ci-cd, "refactor/**"]
   pull_request:
 jobs:
   backend:
@@ -12,11 +12,11 @@ jobs:
         with:
           python-version: "3.10"
       - run: pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -r Backend/requirements-test.txt
+      - run: pip install -r backend/requirements-test.txt
       - run: python -m pytest -q
-        working-directory: Backend
-      - run: PYTHONPATH=.. python -m pytest -q ../Ingest/tests
-        working-directory: Backend
+        working-directory: backend
+      - run: PYTHONPATH=.. python -m pytest -q ../ingest/tests
+        working-directory: backend
   frontend:
     runs-on: ubuntu-24.04
     steps:
@@ -25,11 +25,11 @@ jobs:
         with:
           node-version: "22"
       - run: npm install --no-audit --no-fund && npm run build
-        working-directory: Frontend
+        working-directory: frontend
       - run: npx playwright install --with-deps chromium
-        working-directory: Frontend
+        working-directory: frontend
       - run: npm run test:browser
-        working-directory: Frontend
+        working-directory: frontend
   docker:
     runs-on: ubuntu-24.04
     env:
@@ -37,7 +37,15 @@ jobs:
       SKIP_MODEL_PULL: "true"
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose config --quiet && bash -n start.sh
+      - run: docker compose config --quiet && bash -n start_gpu.sh && for script in deployment/scripts/*.sh; do bash -n "$script" || exit 1; done
+      - run: python -m unittest discover -s deployment/scripts -p "test_*.py"
+      - name: Validate release Compose configuration
+        env:
+          DOCWIZARD_BACKEND_IMAGE: ghcr.io/skrutikov/doc-wizard-backend@sha256:1111111111111111111111111111111111111111111111111111111111111111
+          DOCWIZARD_FRONTEND_IMAGE: ghcr.io/skrutikov/doc-wizard-frontend@sha256:2222222222222222222222222222222222222222222222222222222222222222
+          DOCWIZARD_INGEST_IMAGE: ghcr.io/skrutikov/doc-wizard-ingest@sha256:3333333333333333333333333333333333333333333333333333333333333333
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml config --format json | python -c 'import json,sys; s=json.load(sys.stdin)["services"]; assert all("build" not in s[n] and "@sha256:" in s[n]["image"] for n in ("backend","frontend","knowledge-init"))'
       - run: docker compose up --build -d
       - run: |
           for i in $(seq 1 30); do
@@ -56,10 +64,107 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r infra/ansible/requirements.txt
+      - run: pip install -r deployment/ansible/requirements.txt
       - run: ansible-playbook -i inventory.example.ini bootstrap.yml --syntax-check
-        working-directory: infra/ansible
+        working-directory: deployment/ansible
       - run: ansible-playbook -i inventory.example.ini harden.yml --syntax-check
-        working-directory: infra/ansible
+        working-directory: deployment/ansible
       - run: ansible-playbook -i inventory.example.ini publish.yml --syntax-check
-        working-directory: infra/ansible
+        working-directory: deployment/ansible
+      - run: ansible-playbook -i inventory.example.ini enable-cd.yml --syntax-check
+        working-directory: deployment/ansible
+  publish:
+    needs: [backend, frontend, docker, infrastructure]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci-cd')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - component: backend
+            dockerfile: backend/Dockerfile
+          - component: frontend
+            dockerfile: frontend/Dockerfile
+          - component: ingest
+            dockerfile: ingest/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and publish commit-tagged image
+        env:
+          COMPONENT: ${{ matrix.component }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-$COMPONENT:$GITHUB_SHA"
+          docker buildx build --platform linux/amd64 --push --metadata-file "$COMPONENT.json" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" -f "$DOCKERFILE" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-metadata-${{ matrix.component }}
+          path: ${{ matrix.component }}.json
+          if-no-files-found: error
+          overwrite: true
+  release-manifest:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: image-metadata-*
+          path: image-metadata
+          merge-multiple: true
+      - run: python3 deployment/scripts/release_manifest.py create "$GITHUB_SHA" image-metadata release.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest
+          path: release.json
+          if-no-files-found: error
+          overwrite: true
+  deploy:
+    needs: release-manifest
+    if: github.event_name == 'push' && github.ref_name == 'main' && github.ref_name == vars.DOCWIZARD_DEPLOY_BRANCH
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: docwizard-vps
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest
+      - name: Deploy exact image digests over restricted SSH
+        env:
+          DEPLOY_HOST: ${{ vars.DOCWIZARD_DEPLOY_HOST }}
+          DEPLOY_KEY: ${{ secrets.DOCWIZARD_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DOCWIZARD_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ -n "$DEPLOY_HOST" ]] || { echo "Missing repository variable DOCWIZARD_DEPLOY_HOST" >&2; exit 1; }
+          [[ -n "$DEPLOY_KEY" ]] || { echo "Missing repository secret DOCWIZARD_DEPLOY_SSH_KEY" >&2; exit 1; }
+          [[ -n "$KNOWN_HOSTS" ]] || { echo "Missing repository secret DOCWIZARD_SSH_KNOWN_HOSTS" >&2; exit 1; }
+          head_sha="$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_REF" | cut -f1)"
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "Skipping stale release: branch head has moved"
+            exit 0
+          fi
+          python3 -c 'import json,os; assert json.load(open("release.json"))["commit"] == os.environ["GITHUB_SHA"]'
+          umask 077
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh-keygen -y -P "" -f "$ssh_dir/key" >/dev/null || { echo "Invalid deployment private key; check secret formatting" >&2; exit 1; }
+          ssh -F /dev/null -T -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=3 "docdeploy@$DEPLOY_HOST" < release.json

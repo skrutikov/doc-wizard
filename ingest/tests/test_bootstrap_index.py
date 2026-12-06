@@ -1,4 +1,4 @@
-from Ingest.bootstrap_index import bootstrap_index, is_lfs_pointer
+from ingest.bootstrap_index import bootstrap_index, is_lfs_pointer
 
 
 class FakeClient:

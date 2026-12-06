@@ -41,8 +41,8 @@ services:
     image: doc-wizard-ingest:local
     build:
       context: .
-      dockerfile: Ingest/Dockerfile
-    entrypoint: ["python", "-m", "Ingest.bootstrap_index"]
+      dockerfile: ingest/Dockerfile
+    entrypoint: ["python", "-m", "ingest.bootstrap_index"]
     environment:
       KNOWLEDGE_BASE_DIR: /data/knowledge
       OLLAMA_API_SERVER_URL: http://ollama:11434
@@ -60,7 +60,7 @@ services:
     image: doc-wizard-ingest:local
     build:
       context: .
-      dockerfile: Ingest/Dockerfile
+      dockerfile: ingest/Dockerfile
     environment:
       KNOWLEDGE_BASE_DIR: /data/knowledge
       OLLAMA_API_SERVER_URL: http://ollama:11434
@@ -75,7 +75,7 @@ services:
   backend:
     build:
       context: .
-      dockerfile: Backend/Dockerfile
+      dockerfile: backend/Dockerfile
     environment:
       KNOWLEDGE_BASE_DIR: /data/knowledge
       OLLAMA_API_SERVER_URL: http://ollama:11434
@@ -102,7 +102,7 @@ services:
   frontend:
     build:
       context: .
-      dockerfile: Frontend/Dockerfile
+      dockerfile: frontend/Dockerfile
       args:
         VITE_BACKEND_URL: /api
     ports:
