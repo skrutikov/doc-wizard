@@ -120,22 +120,26 @@ The frontend and backend bind to localhost; Ollama is accessible only within the
 
 ## 7. Deploy prebuilt images
 
-GitHub Actions publishes backend, frontend and ingestion images to GHCR after CI passes on pushes to `main` or `ci-cd`. Each image is tagged with the full commit SHA.
+GitHub Actions publishes three application images to GHCR after CI passes and produces a `release-manifest` artifact containing `release.json`. Git commit tags identify the source version; deployment uses the exact registry digests from the manifest.
 
-For public repository images, set the three GHCR packages to public in GitHub after their first publication. Alternatively, authenticate the VPS Docker client to GHCR with read access.
+Set the three GHCR packages to public, or authenticate the VPS Docker client with GHCR read access.
 
-On the existing VPS, update the checkout to the branch containing the deployment script and run:
+Download the `release-manifest` artifact from the successful workflow run and extract `release.json`. From the local machine:
+
+```bash
+scp -i ~/.ssh/docwizard_admin release.json docadmin@SERVER_IP:~/release.json
+```
+
+On the VPS, update the checkout to the branch containing the deployment script and deploy:
 
 ```bash
 cd ~/doc-wizard
 git fetch origin
 git switch ci-cd
 git pull --ff-only
-sudo bash infra/deploy.sh "$(git rev-parse HEAD)"
+sudo bash infra/deploy.sh ~/release.json
 ```
 
-Use a commit whose publish jobs have all succeeded. After merging this feature, use `main` instead of `ci-cd`.
+Use the checkout matching the release's source commit. The script pulls digest-pinned images, checks the HTTP endpoints and saves the last successful manifest in `.docwizard-release.json`. If deployment fails, it attempts to restore that manifest or the original locally built stack on first deployment.
 
-The script pulls application images before restarting services, checks the local HTTP endpoints and records the last successful release in `.docwizard-release`. On failure it attempts to restore the previous image release (or the locally built stack on the first migration). Models and the knowledge index remain in the existing named volumes. This rollback restores application images, not changes to data or Compose configuration.
-
-To redeploy a previous published image release, pass its full SHA instead.
+To redeploy an earlier release, supply its downloaded manifest. The model and knowledge volumes are preserved. Rollback covers the three application images, not persistent data, Compose changes or the external Ollama image.

@@ -14,6 +14,6 @@ models/
 infra/ansible/inventory.ini
 
 # Local deployment state
-.docwizard-release
-.docwizard-release.tmp
+.docwizard-release.json
+.docwizard-release.json.tmp
 .docwizard-deploy.lock

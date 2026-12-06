@@ -1,58 +1,70 @@
 #!/usr/bin/env bash
 # Run on the existing VPS from a trusted checkout, as the Docker administrator.
 set -euo pipefail
-cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.."
 
-if [[ $# != 1 || ! "$1" =~ ^[0-9a-f]{40}$ ]]; then
-    echo "Usage: $0 FULL_COMMIT_SHA" >&2
+if [[ $# != 1 || ! -f "$1" ]]; then
+    echo "Usage: $0 RELEASE_MANIFEST.json" >&2
     exit 2
 fi
-release="$1"
-state=.docwizard-release
+manifest="$(realpath "$1")"
+cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.."
+state=.docwizard-release.json
 exec 9>.docwizard-deploy.lock
 flock -n 9 || { echo "Another deployment is running" >&2; exit 1; }
 
-compose_release() {
-    local tag="$1"
+# Snapshot the input under the deployment lock and validate before using it.
+candidate="$(mktemp)"
+trap 'rm -f "$candidate"' EXIT
+cp "$manifest" "$candidate"
+release_values="$(python3 infra/release_manifest.py env "$candidate")"
+release_commit="$(head -n 1 <<< "$release_values")"
+
+compose_release() (
+    local values
+    values="$(python3 infra/release_manifest.py env "$1")" || exit 1
     shift
-    DOCWIZARD_IMAGE_TAG="$tag" docker compose -f docker-compose.yml -f docker-compose.prod.yml "$@"
-}
+    local -a fields
+    mapfile -t fields <<< "$values"
+    export DOCWIZARD_BACKEND_IMAGE="${fields[1]}"
+    export DOCWIZARD_FRONTEND_IMAGE="${fields[2]}"
+    export DOCWIZARD_INGEST_IMAGE="${fields[3]}"
+    docker compose -f docker-compose.yml -f docker-compose.prod.yml "$@"
+)
 health() {
-    local i
+    local i api page
     for i in $(seq 1 60); do
-        if curl -fsS --max-time 5 http://127.0.0.1:8081/api/ | grep -q '"status":"ok"' &&
-           curl -fsS --max-time 5 http://127.0.0.1:8081/ | grep -q DocWizard; then
+        if api="$(curl -fsS --max-time 5 http://127.0.0.1:8081/api/)" &&
+           [[ "$api" == *'"status":"ok"'* ]] &&
+           page="$(curl -fsS --max-time 5 http://127.0.0.1:8081/)" &&
+           [[ "$page" == *DocWizard* ]]; then
             return 0
         fi
         sleep 2
     done
     return 1
 }
-previous=""
+
 if [[ -f "$state" ]]; then
-    read -r previous < "$state"
-    if [[ ! "$previous" =~ ^[0-9a-f]{40}$ ]]; then
-        echo "Invalid previous release in $state" >&2
-        exit 1
-    fi
+    python3 infra/release_manifest.py env "$state" >/dev/null
 fi
 
-# Pull all release images before touching running containers.
-compose_release "$release" config --quiet
-compose_release "$release" pull backend frontend knowledge-init
+# Pull every application image by digest before touching running containers.
+compose_release "$candidate" config --quiet
+compose_release "$candidate" pull backend frontend knowledge-init
 
-if compose_release "$release" up -d --no-build --pull never && health; then
-    printf '%s\n' "$release" > "$state.tmp"
+if compose_release "$candidate" up -d --no-build --pull never && health; then
+    cp "$candidate" "$state.tmp"
     mv "$state.tmp" "$state"
-    echo "Deployment verified: $release"
+    echo "Deployment verified: $release_commit"
     exit 0
 fi
 
 echo "Deployment failed; restoring previous application images" >&2
-compose_release "$release" ps >&2 || true
-if [[ -n "$previous" ]]; then
-    if compose_release "$previous" up -d --no-build --pull never && health; then
-        echo "Restored $previous" >&2
+compose_release "$candidate" ps >&2 || true
+if [[ -f "$state" ]]; then
+    if compose_release "$state" pull backend frontend knowledge-init &&
+       compose_release "$state" up -d --no-build --pull never && health; then
+        echo "Restored previous digest-pinned release" >&2
     else
         echo "Rollback failed; inspect Compose services" >&2
     fi
