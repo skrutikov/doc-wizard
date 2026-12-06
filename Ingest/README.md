@@ -1,41 +1,27 @@
-# Offline ingestion service
+# Document ingestion
 
-The `Ingest/` package owns PDF reading, text chunking and EmbeddingGemma indexing.
-It is a **one-shot command**, not a long-running HTTP service.
+A one-shot indexing command for text-based PDFs. It extracts text with PyPDF2, creates chunks of up to 1,000 characters and generates embeddings with EmbeddingGemma.
+
+## Replace the knowledge base
 
 From the repository root:
 
 ```bash
 mkdir -p documents
-# Copy your PDFs to documents/
-docker compose run --rm ingest /inputs/my-book.pdf
-# To append to the existing knowledge base:
-docker compose run --rm ingest --append /inputs/another-book.pdf
+# Copy your PDF into documents/
+docker compose stop backend
+docker compose run --rm ingest /inputs/example.pdf
+docker compose up -d backend frontend
 ```
 
-**Important:** Indexing calls the internal `ollama` Docker service;
-`ollama-init` downloads `embeddinggemma` automatically. It writes `vault.txt` and `embeddings.emb` into the shared
-`knowledge-data` Docker volume. When indexing completes, restart the
-backend to refresh its cached vectors:
+## Append documents
 
 ```bash
-docker compose restart backend
+docker compose stop backend
+docker compose run --rm ingest --append /inputs/another-book.pdf
+docker compose up -d backend frontend
 ```
 
-Without Docker, install dependencies from `Ingest/requirements.txt`, then run
-`python -m Ingest.ingest path/to/book.pdf` from the repository root. This
-defaults to the original `Backend/` index files unless
-`KNOWLEDGE_BASE_DIR` is set.
+The index (`vault.txt` and `embeddings.emb`) is stored in the shared `knowledge-data` Docker volume. Appending rebuilds all embeddings, and changing the embedding model requires rebuilding the index. The backend reloads the index after restart.
 
-The original extraction/chunking logic is intentionally unchanged. It uses
-PyPDF2, a 1,000-character bound and no overlap. Scanned PDFs require OCR,
-which is not currently implemented.
-
-`--append` appends extracted chunks and rebuilds all vectors; `--append`
-is **not** an incremental embedding cache. Avoid concurrent indexing and
-backend queries. Files use trusted Python pickle serialization: do not load
-untrusted indexes.
-
-On a new clone, the `knowledge-init` container generates demo embeddings
-from `Backend/vault.txt` if Git LFS files are pointers or missing. This keeps
-the first run free of host Git LFS dependencies.
+Only text-based PDFs are supported; scanned documents requiring OCR are not supported. The index uses Python pickle serialization and is intended for trusted local data.
