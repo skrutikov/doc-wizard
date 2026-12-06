@@ -5,7 +5,7 @@ on:
   pull_request:
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,7 +18,7 @@ jobs:
       - run: PYTHONPATH=.. python -m pytest -q ../Ingest/tests
         working-directory: Backend
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,7 +31,7 @@ jobs:
       - run: npm run test:browser
         working-directory: Frontend
   docker:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml
       SKIP_MODEL_PULL: "true"
@@ -50,7 +50,7 @@ jobs:
       - if: always()
         run: docker compose down -v
   infrastructure:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
