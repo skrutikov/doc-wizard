@@ -1,0 +1,14 @@
+# Pull prebuilt application images; keep the existing project and named volumes.
+services:
+  backend:
+    build: !reset null
+    image: ghcr.io/skrutikov/doc-wizard-backend:${DOCWIZARD_IMAGE_TAG:?Set DOCWIZARD_IMAGE_TAG}
+  frontend:
+    build: !reset null
+    image: ghcr.io/skrutikov/doc-wizard-frontend:${DOCWIZARD_IMAGE_TAG:?Set DOCWIZARD_IMAGE_TAG}
+  knowledge-init:
+    build: !reset null
+    image: ghcr.io/skrutikov/doc-wizard-ingest:${DOCWIZARD_IMAGE_TAG:?Set DOCWIZARD_IMAGE_TAG}
+  ingest:
+    build: !reset null
+    image: ghcr.io/skrutikov/doc-wizard-ingest:${DOCWIZARD_IMAGE_TAG:?Set DOCWIZARD_IMAGE_TAG}

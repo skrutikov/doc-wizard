@@ -1,7 +1,7 @@
 name: DocWizard CI
 on:
   push:
-    branches: [main, setup, "refactor/**"]
+    branches: [main, ci-cd, "refactor/**"]
   pull_request:
 jobs:
   backend:
@@ -37,7 +37,12 @@ jobs:
       SKIP_MODEL_PULL: "true"
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose config --quiet && bash -n start.sh
+      - run: docker compose config --quiet && bash -n start.sh infra/deploy.sh
+      - name: Validate release Compose configuration
+        env:
+          DOCWIZARD_IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml config --format json | python -c 'import json,sys; s=json.load(sys.stdin)["services"]; assert all("build" not in s[n] for n in ("backend","frontend","knowledge-init"))'
       - run: docker compose up --build -d
       - run: |
           for i in $(seq 1 30); do
@@ -63,3 +68,33 @@ jobs:
         working-directory: infra/ansible
       - run: ansible-playbook -i inventory.example.ini publish.yml --syntax-check
         working-directory: infra/ansible
+  publish:
+    needs: [backend, frontend, docker, infrastructure]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci-cd')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - component: backend
+            dockerfile: Backend/Dockerfile
+          - component: frontend
+            dockerfile: Frontend/Dockerfile
+          - component: ingest
+            dockerfile: Ingest/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish commit-tagged image
+        env:
+          COMPONENT: ${{ matrix.component }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-$COMPONENT:$GITHUB_SHA"
+          docker build --platform linux/amd64 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" -f "$DOCKERFILE" .
+          docker push "$image"

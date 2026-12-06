@@ -117,3 +117,25 @@ Enter and confirm a website password (16–72 printable ASCII characters). The u
 Open https://doc-wizard.krutikov.com and sign in with the configured credentials.
 
 The frontend and backend bind to localhost; Ollama is accessible only within the Docker network. Caddy manages the single-site configuration and limits request bodies to 32 KB.
+
+## 7. Deploy prebuilt images
+
+GitHub Actions publishes backend, frontend and ingestion images to GHCR after CI passes on pushes to `main` or `ci-cd`. Each image is tagged with the full commit SHA.
+
+For public repository images, set the three GHCR packages to public in GitHub after their first publication. Alternatively, authenticate the VPS Docker client to GHCR with read access.
+
+On the existing VPS, update the checkout to the branch containing the deployment script and run:
+
+```bash
+cd ~/doc-wizard
+git fetch origin
+git switch ci-cd
+git pull --ff-only
+sudo bash infra/deploy.sh "$(git rev-parse HEAD)"
+```
+
+Use a commit whose publish jobs have all succeeded. After merging this feature, use `main` instead of `ci-cd`.
+
+The script pulls application images before restarting services, checks the local HTTP endpoints and records the last successful release in `.docwizard-release`. On failure it attempts to restore the previous image release (or the locally built stack on the first migration). Models and the knowledge index remain in the existing named volumes. This rollback restores application images, not changes to data or Compose configuration.
+
+To redeploy a previous published image release, pass its full SHA instead.

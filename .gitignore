@@ -12,3 +12,8 @@ models/
 
 # Local infrastructure inventory; never commit SSH keys or credentials.
 infra/ansible/inventory.ini
+
+# Local deployment state
+.docwizard-release
+.docwizard-release.tmp
+.docwizard-deploy.lock
