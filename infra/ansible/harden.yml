@@ -1,0 +1,322 @@
+---
+# Phase 2: run only after verifying a separate key-based docadmin SSH login.
+- name: Harden the DocWizard Ubuntu VPS
+  hosts: vps
+  become: true
+  gather_facts: true
+  vars:
+    admin_user: docadmin
+    swap_size_mib: 4096
+    ssh_dropin: /etc/ssh/sshd_config.d/00-docwizard-hardening.conf
+  pre_tasks:
+    - name: Require explicit approval and the verified administrator account
+      ansible.builtin.assert:
+        that:
+          - confirm_hardening | default(false) | bool
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '24.04'
+          - (ansible_port | default(22) | int) == 22
+          - admin_user != 'root'
+        fail_msg: Verify SSH recovery and docadmin access before running with confirm_hardening=true.
+
+    - name: Check actual SSH login user without sudo
+      become: false
+      ansible.builtin.command: id -un
+      register: login_user
+      changed_when: false
+
+    - name: Check sudo without password
+      become: false
+      ansible.builtin.command: sudo -n id -u
+      register: sudo_user
+      changed_when: false
+
+    - name: Require administration via non-root SSH
+      ansible.builtin.assert:
+        that:
+          - login_user.stdout == admin_user
+          - sudo_user.stdout == '0'
+
+    - name: Validate existing SSH configuration
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+
+    - name: Read administrator authorized keys
+      ansible.builtin.stat:
+        path: "/home/{{ admin_user }}/.ssh/authorized_keys"
+      register: admin_keys
+
+    - name: Require an existing nonempty authorized keys file
+      ansible.builtin.assert:
+        that:
+          - admin_keys.stat.exists
+          - admin_keys.stat.size | default(0) > 0
+
+  tasks:
+    - name: Configure UFW with SSH allowed before enabling
+      block:
+        - name: Allow SSH
+          ansible.builtin.command: ufw allow 22/tcp
+          register: ufw_ssh
+          changed_when: "'Skipping' not in ufw_ssh.stdout"
+
+        - name: Read current UFW status
+          ansible.builtin.command: ufw status verbose
+          register: ufw_before
+          changed_when: false
+          environment:
+            LC_ALL: C
+
+        - name: Default deny incoming
+          ansible.builtin.command: ufw default deny incoming
+          when: "'deny (incoming)' not in ufw_before.stdout"
+
+        - name: Default allow outgoing
+          ansible.builtin.command: ufw default allow outgoing
+          when: "'allow (outgoing)' not in ufw_before.stdout"
+
+        - name: Enable UFW
+          ansible.builtin.command: ufw --force enable
+          when: "'Status: active' not in ufw_before.stdout"
+
+    - name: Stage and validate SSH hardening before reload
+      block:
+        - name: Install early SSH configuration drop-in
+          ansible.builtin.copy:
+            dest: "{{ ssh_dropin }}"
+            owner: root
+            group: root
+            mode: "0644"
+            backup: true
+            content: |
+              PermitRootLogin no
+              PubkeyAuthentication yes
+              PasswordAuthentication no
+              KbdInteractiveAuthentication no
+              AuthenticationMethods publickey
+          register: ssh_config
+
+        - name: Validate complete SSH configuration including drop-ins
+          ansible.builtin.command: /usr/sbin/sshd -t
+          changed_when: false
+
+        - name: Inspect effective SSH settings for both login users
+          ansible.builtin.command:
+            argv:
+              - /usr/sbin/sshd
+              - -T
+              - -C
+              - "user={{ item }},host=localhost,addr=127.0.0.1"
+          loop:
+            - "{{ admin_user }}"
+            - root
+          register: ssh_effective
+          changed_when: false
+
+        - name: Verify that intended SSH directives take effect
+          ansible.builtin.assert:
+            that:
+              - "'permitrootlogin no' in item.stdout_lines"
+              - "'pubkeyauthentication yes' in item.stdout_lines"
+              - "'passwordauthentication no' in item.stdout_lines"
+              - "'kbdinteractiveauthentication no' in item.stdout_lines"
+              - "'authenticationmethods publickey' in item.stdout_lines"
+          loop: "{{ ssh_effective.results }}"
+          loop_control:
+            label: "{{ item.item }}"
+      rescue:
+        - name: Restore previous drop-in if present
+          ansible.builtin.copy:
+            src: "{{ ssh_config.backup_file }}"
+            dest: "{{ ssh_dropin }}"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0644"
+          when:
+            - ssh_config is defined
+            - ssh_config.backup_file is defined
+
+        - name: Remove newly created invalid drop-in
+          ansible.builtin.file:
+            path: "{{ ssh_dropin }}"
+            state: absent
+          when:
+            - ssh_config is defined
+            - ssh_config.changed | default(false)
+            - ssh_config.backup_file is not defined
+
+        - name: Stop before reloading SSH
+          ansible.builtin.fail:
+            msg: SSH validation failed. The running SSH service has not been reloaded; investigate before continuing.
+
+    - name: Reload SSH with validated configuration
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
+
+    - name: Close Ansible persistent connection
+      ansible.builtin.meta: reset_connection
+
+    - name: Verify administration after reconnecting
+      ansible.builtin.command: id -u
+      register: reconnect
+      changed_when: false
+      failed_when: reconnect.stdout != '0'
+
+    - name: Detect active swap
+      ansible.builtin.command: swapon --show=NAME --noheadings --raw
+      register: active_swap
+      changed_when: false
+
+    - name: Inspect existing swap file
+      ansible.builtin.stat:
+        path: /swapfile
+        follow: false
+      register: swap_file
+
+    - name: Add swap when no other swap is active
+      when: active_swap.stdout | trim == '' or '/swapfile' in active_swap.stdout_lines
+      block:
+        - name: Ensure an existing swap file is a regular file
+          ansible.builtin.assert:
+            that:
+              - not swap_file.stat.exists or (swap_file.stat.isreg | default(false))
+
+        - name: Allocate swap file on the fresh VPS
+          ansible.builtin.command:
+            argv:
+              - dd
+              - if=/dev/zero
+              - of=/swapfile
+              - bs=1M
+              - "count={{ swap_size_mib }}"
+              - status=none
+            creates: /swapfile
+          register: swap_created
+
+        - name: Restrict swap file permissions
+          ansible.builtin.file:
+            path: /swapfile
+            owner: root
+            group: root
+            mode: "0600"
+
+        - name: Initialize newly allocated swap
+          ansible.builtin.command: mkswap /swapfile
+          when: swap_created.changed
+
+        - name: Verify swap signature without overwriting existing files
+          ansible.builtin.command: blkid -p -s TYPE -o value /swapfile
+          register: swap_type
+          changed_when: false
+          failed_when: swap_type.rc != 0 or swap_type.stdout != 'swap'
+
+        - name: Activate swap
+          ansible.builtin.command: swapon /swapfile
+          when: "'/swapfile' not in active_swap.stdout_lines"
+
+        - name: Persist swap across reboots
+          ansible.builtin.lineinfile:
+            path: /etc/fstab
+            regexp: '^/swapfile\s'
+            line: /swapfile none swap sw 0 0
+            backup: true
+
+    - name: Configure conservative swapping
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/90-docwizard.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          vm.swappiness = 10
+
+    - name: Read current swappiness
+      ansible.builtin.command: sysctl -n vm.swappiness
+      register: swappiness
+      changed_when: false
+
+    - name: Apply swappiness if needed
+      ansible.builtin.command: sysctl -w vm.swappiness=10
+      when: swappiness.stdout != '10'
+
+    - name: Ensure Docker config directory exists
+      ansible.builtin.file:
+        path: /etc/docker
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Inspect Docker daemon settings
+      ansible.builtin.stat:
+        path: /etc/docker/daemon.json
+      register: daemon_file
+
+    - name: Read Docker daemon settings
+      ansible.builtin.slurp:
+        src: /etc/docker/daemon.json
+      register: daemon_contents
+      when: daemon_file.stat.exists
+
+    - name: Decode existing Docker settings
+      ansible.builtin.set_fact:
+        docker_existing: "{{ (daemon_contents.content | b64decode | from_json) if daemon_file.stat.exists else {} }}"
+
+    - name: Keep unrelated daemon settings and configure rotation
+      ansible.builtin.set_fact:
+        docker_desired: "{{ docker_existing | combine({'log-driver': 'local', 'log-opts': {'max-size': '20m', 'max-file': '3'}}) }}"
+
+    - name: Check running containers before daemon configuration change
+      ansible.builtin.command: docker ps -q
+      register: running_containers
+      changed_when: false
+
+    - name: Require idle Docker daemon before changing log settings
+      ansible.builtin.assert:
+        that:
+          - running_containers.stdout | trim == ''
+        fail_msg: Stop workloads gracefully before changing Docker daemon logging settings.
+      when: docker_existing != docker_desired
+
+    - name: Apply Docker daemon log settings
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        owner: root
+        group: root
+        mode: "0644"
+        content: "{{ docker_desired | to_nice_json }}\n"
+        backup: true
+        validate: /usr/bin/dockerd --validate --config-file %s
+      register: docker_config
+      when: docker_existing != docker_desired
+
+    - name: Restart Docker only when daemon settings changed
+      ansible.builtin.systemd_service:
+        name: docker
+        state: restarted
+      when: docker_config.changed | default(false)
+
+    - name: Report firewall status
+      ansible.builtin.command: ufw status verbose
+      register: firewall
+      changed_when: false
+
+    - name: Report memory and swap
+      ansible.builtin.command: free -h
+      register: memory
+      changed_when: false
+
+    - name: Verify Docker is responding
+      ansible.builtin.command: docker info --format '{{ "{{" }}.LoggingDriver{{ "}}" }}'
+      register: log_driver
+      changed_when: false
+      failed_when: log_driver.stdout != 'local'
+
+    - name: Show verification results
+      ansible.builtin.debug:
+        msg:
+          firewall: "{{ firewall.stdout_lines }}"
+          memory: "{{ memory.stdout_lines }}"
+          docker_logging_driver: "{{ log_driver.stdout }}"

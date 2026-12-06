@@ -1,0 +1,14 @@
+# Runtime-generated knowledge and optional local model assets
+documents/
+models/
+.env
+.env.local
+**/.venv/
+**/node_modules/
+**/dist/
+**/__pycache__/
+**/.pytest_cache/
+*.pyc
+
+# Local infrastructure inventory; never commit SSH keys or credentials.
+infra/ansible/inventory.ini
