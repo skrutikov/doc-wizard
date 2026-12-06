@@ -130,7 +130,7 @@ jobs:
           overwrite: true
   deploy:
     needs: release-manifest
-    if: github.event_name == 'push' && (github.ref_name == 'ci-cd' || github.ref_name == 'main') && github.ref_name == vars.DOCWIZARD_DEPLOY_BRANCH
+    if: github.event_name == 'push' && github.ref_name == 'main' && github.ref_name == vars.DOCWIZARD_DEPLOY_BRANCH
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     concurrency:
@@ -149,7 +149,9 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.DOCWIZARD_SSH_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
-          [[ -n "$DEPLOY_HOST" && -n "$DEPLOY_KEY" && -n "$KNOWN_HOSTS" ]]
+          [[ -n "$DEPLOY_HOST" ]] || { echo "Missing repository variable DOCWIZARD_DEPLOY_HOST" >&2; exit 1; }
+          [[ -n "$DEPLOY_KEY" ]] || { echo "Missing repository secret DOCWIZARD_DEPLOY_SSH_KEY" >&2; exit 1; }
+          [[ -n "$KNOWN_HOSTS" ]] || { echo "Missing repository secret DOCWIZARD_SSH_KNOWN_HOSTS" >&2; exit 1; }
           head_sha="$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_REF" | cut -f1)"
           if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
             echo "Skipping stale release: branch head has moved"
@@ -161,6 +163,7 @@ jobs:
           trap 'rm -rf "$ssh_dir"' EXIT
           printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
           printf '%s\n' "$KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh-keygen -y -P "" -f "$ssh_dir/key" >/dev/null || { echo "Invalid deployment private key; check secret formatting" >&2; exit 1; }
           ssh -F /dev/null -T -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
             -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=30 \

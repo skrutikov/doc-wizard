@@ -30,7 +30,7 @@ cd deployment/ansible
 cp inventory.example.ini inventory.ini
 ```
 
-Set `ansible_host` in `inventory.ini` to the VPS IP address. For an existing checkout, move the ignored inventory from `infra/ansible/inventory.ini` to `deployment/ansible/inventory.ini` instead of creating a new one.
+Set `ansible_host` in `inventory.ini` to the VPS IP address.
 
 Return to the repository root (`cd ../..`). Run the setup scripts from there on the local machine. If deploying a non-default branch, check it out in both clones.
 
@@ -127,18 +127,20 @@ On the VPS, update the checkout to the branch containing the deployment script a
 ```bash
 cd ~/doc-wizard
 git fetch origin
-git switch ci-cd
+git switch main
 git pull --ff-only
 sudo bash deployment/scripts/deploy.sh ~/release.json
 ```
 
-Use the checkout matching the release's source commit. The script pulls digest-pinned images, checks the HTTP endpoints and saves the last successful manifest in `.docwizard-release.json`. If deployment fails, it attempts to restore that manifest or the original locally built stack on first deployment.
+Use the checkout matching the release's source commit. This manual deployment is required once before enabling CD. The script pulls digest-pinned images, checks the HTTP endpoints and saves the last successful manifest in `.docwizard-release.json`. If deployment fails, it attempts to restore that manifest or the original locally built stack on first deployment.
 
 To redeploy an earlier release, supply its downloaded manifest. The model and knowledge volumes are preserved. Rollback covers the three application images, not persistent data, Compose changes or the external Ollama image.
 
 ## 8. Enable automatic deployment
 
-On the local machine, generate a dedicated CI SSH key (no passphrase for the noninteractive runner):
+### 8.1. Create a dedicated deployment key
+
+On the local machine (Ansible virtual environment active):
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/docwizard_deploy -C docwizard-ci -N ''
@@ -146,40 +148,84 @@ ssh-keygen -t ed25519 -f ~/.ssh/docwizard_deploy -C docwizard-ci -N ''
   -e "deploy_public_key_file=$HOME/.ssh/docwizard_deploy.pub"
 ```
 
-This installs root-owned deployment files under `/opt/docwizard-release`, imports the current verified manifest and creates `docdeploy` with a forced SSH command. It does not restart the application.
+The playbook creates the restricted `docdeploy` account, installs root-owned deployment files under `/opt/docwizard-release` and imports the verified manual release. It does not restart the application.
 
-In GitHub repository **Settings → Secrets and variables → Actions**, create:
+### 8.2. Add two repository secrets
 
-| Type | Name | Value |
-|---|---|---|
-| Secret | `DOCWIZARD_DEPLOY_SSH_KEY` | Contents of `~/.ssh/docwizard_deploy` |
-| Secret | `DOCWIZARD_SSH_KNOWN_HOSTS` | Verified SSH host key line for the VPS |
-| Variable | `DOCWIZARD_DEPLOY_HOST` | VPS IP or hostname matching the host key |
-| Variable | `DOCWIZARD_DEPLOY_BRANCH` | `ci-cd` for testing; `main` for production |
+Open the repository's **Settings → Secrets and variables → Actions → Secrets**. Under **Repository secrets**, select **New repository secret** for each entry:
 
-Use `ssh-keyscan -t ed25519 SERVER_IP` to obtain the host key line and compare its fingerprint with the provider console before adding it.
+| Name | Value |
+|---|---|
+| `DOCWIZARD_DEPLOY_SSH_KEY` | Entire contents of `~/.ssh/docwizard_deploy` (private key, not `.pub`) |
+| `DOCWIZARD_SSH_KNOWN_HOSTS` | Entire verified SSH host key entry for the VPS |
 
-Test the restricted account from the local machine (invalid manifest, expected rejection):
+To retrieve the private key:
+
+```bash
+cat ~/.ssh/docwizard_deploy
+```
+
+Copy all lines, including `-----BEGIN OPENSSH PRIVATE KEY-----` and `-----END OPENSSH PRIVATE KEY-----`, preserving line breaks.
+
+Retrieve the already trusted server host key:
+
+```bash
+ssh-keygen -F SERVER_IP -f ~/.ssh/known_hosts
+```
+
+Copy the complete Ed25519 host entry, including the hostname (or hashed hostname beginning with `|1|`), `ssh-ed25519` and the public key. Omit comment lines. Use the same host/IP in the deployment variable below. Verify a new host key against the provider console before trusting it.
+
+### 8.3. Add two repository variables
+
+In **Settings → Secrets and variables → Actions → Variables**, under **Repository variables**, select **New repository variable** for each entry:
+
+| Name | Value |
+|---|---|
+| `DOCWIZARD_DEPLOY_HOST` | VPS IP or hostname (e.g. `77.216.201.166`) |
+| `DOCWIZARD_DEPLOY_BRANCH` | `main` |
+
+Enter values without quotation marks. These are repository variables, not secrets. The workflow deploys only pushes to `main` when the branch variable matches.
+
+### 8.4. Verify SSH and trigger deployment
+
+From the local machine:
 
 ```bash
 printf '{}\n' | ssh -T -i ~/.ssh/docwizard_deploy -o IdentitiesOnly=yes docdeploy@SERVER_IP
 ```
 
-Push a commit to the selected branch. The deploy job runs after image publication and sends only the release manifest over SSH. On the VPS, inspect the active release:
+Expected rejection: `Invalid release manifest: Invalid manifest fields`. This confirms that the key authenticates and the gateway validates input.
+
+Merge a change into `main`, or push an empty commit from an up-to-date `main` checkout:
+
+```bash
+git commit --allow-empty -m "Test automated deployment"
+git push
+```
+
+Open **Actions → DocWizard CI**. After CI, image publishing and manifest generation succeed, the `deploy` job sends the manifest to the VPS. Verify on the VPS:
 
 ```bash
 sudo cat /opt/docwizard-release/.docwizard-release.json
+sudo ls -la /opt/docwizard-release/
 ```
 
-The root-owned Compose configuration and deployment scripts are updated only by rerunning the `cd` setup stage. After enabling CD, use the managed directory for manual deployment and rollback as well.
+The manifest commit must match the workflow's commit. Test the HTTPS website and ask a question.
+
+If `deploy` is skipped, check the repository branch variable. If SSH reports `error in libcrypto`, check the private key's full multiline formatting and use **Re-run jobs → Re-run failed jobs**.
+
+To update the installed Compose configuration or deployment scripts, rerun the Ansible `cd` stage from the updated local checkout. Use the managed directory for subsequent manual deployments as well.
 
 ## 9. Test rollback
 
-After two different releases have been deployed, execute on the VPS:
+After two different releases have been successfully deployed, run on the VPS:
 
 ```bash
+sudo ls -la /opt/docwizard-release/
 sudo bash /opt/docwizard-release/deployment/scripts/deploy.sh --test-rollback \
   /opt/docwizard-release/.docwizard-previous-release.json
 ```
 
-This deploys the previous images, verifies them, simulates a failed verification and restores the current images. Expect `Rollback test passed`. There may be a short interruption. The current manifest and persistent volumes are retained.
+The script deploys the previous images, verifies them, simulates a failed verification and restores the current images. Expect `Rollback test passed`. A brief interruption is possible.
+
+The current manifest and persistent volumes are retained. Rollback restores application images, not persistent data, Compose configuration or the external Ollama image.

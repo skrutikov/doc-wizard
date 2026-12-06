@@ -25,8 +25,8 @@ The bundled knowledge base contains synthetic demo text. To replace or extend it
 - [Backend](backend/README.md): FastAPI, retrieval and Ollama integration.
 - [Frontend](frontend/readme.md): React, TypeScript, Vite and assistant-ui.
 - [Ingest](ingest/README.md): PDF extraction, chunking and embedding.
-- [Infrastructure](deployment/README.md): Ubuntu VPS provisioning, Docker deployment and authenticated HTTPS with Ansible and Caddy.
+- [Infrastructure](deployment/README.md): Ubuntu VPS provisioning, authenticated HTTPS, GHCR publishing, digest-pinned CD and rollback.
 
 ## Deployment
 
-The password-protected demo is available at https://doc-wizard.krutikov.com.
+The password-protected demo is available at https://doc-wizard.krutikov.com. GitHub Actions tests the application, publishes container images to GHCR and deploys a digest-pinned release on the configured production branch.

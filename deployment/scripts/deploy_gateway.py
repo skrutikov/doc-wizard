@@ -24,7 +24,8 @@ def main():
     except (ValueError, UnicodeError) as exc:
         raise SystemExit(f"Invalid release manifest: {exc}")
     with tempfile.NamedTemporaryFile(mode="w", prefix="docwizard-release-", dir="/run", encoding="utf-8") as file:
-        json.dump(data, file)
+        json.dump(data, file, indent=2)
+        file.write("\n")
         file.flush()
         return subprocess.run(
             ["/bin/bash", str(ROOT / "deployment/scripts/deploy.sh"), file.name],
