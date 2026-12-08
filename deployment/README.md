@@ -4,35 +4,89 @@ Deploy DocWizard on Ubuntu 24.04 using Ansible, Docker Compose and Caddy.
 
 ## 1. Prepare the local machine
 
-Requirements: a Linux/macOS shell, Python 3.11+, Git, OpenSSH and an Ubuntu 24.04 VPS with initial root SSH access.
+- **LM**: Local machine from which you administer the server.
+- **VPS**: Virtual private server (the remote Ubuntu virtual machine).
+- **SERVER_IP**: IP address of your VPS.
 
-Verify the server's SSH host fingerprint against the provider console:
+Requirements: a Linux/macOS shell, Python 3.11+, Git, OpenSSH and an Ubuntu 24.04 VPS.
+
+**a) Generate an SSH key on the LM**
+
+Use a separate key pair on each LM. If the key already exists, reuse it rather than overwriting it.
 
 ```bash
-# On the VPS console
+# LM (generate only once per machine)
+ssh-keygen -t ed25519 -f ~/.ssh/docwizard_admin
+
+# LM (load the key into the SSH agent)
+eval "$(ssh-agent -s)"
+ssh-add ~/.ssh/docwizard_admin
+```
+
+**b) Authorize the public key on the VPS**
+
+Verify the server's SSH host fingerprint against the provider console when connecting from a new LM:
+
+```bash
+# VPS (provider console)
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-On the local machine (replace `SERVER_IP` with the VPS address):
+For a new VPS with initial root SSH access, install the key for `root`:
 
 ```bash
-ssh-keygen -t ed25519 -f ~/.ssh/docwizard_admin
-eval "$(ssh-agent -s)"
-ssh-add ~/.ssh/docwizard_admin
+# LM
 ssh-copy-id -i ~/.ssh/docwizard_admin.pub root@SERVER_IP
+```
 
+For an already provisioned VPS, authorize the new LM for `docadmin` instead. Display the public key:
+
+```bash
+# LM
+cat ~/.ssh/docwizard_admin.pub
+```
+
+Connect to the VPS from an already authorized LM as `docadmin`:
+
+```bash
+# Already authorized LM
+ssh -i ~/.ssh/docwizard_admin docadmin@SERVER_IP
+```
+
+```bash
+# VPS (logged in as docadmin)
+nano ~/.ssh/authorized_keys
+```
+
+Append the complete new public key on a separate line if it is not already present. Keep the existing keys.
+
+**c) Test SSH access from the LM**
+
+```bash
+# LM — new VPS before bootstrap
+ssh -i ~/.ssh/docwizard_admin -o IdentitiesOnly=yes root@SERVER_IP
+
+# LM — already provisioned VPS
+ssh -i ~/.ssh/docwizard_admin -o IdentitiesOnly=yes docadmin@SERVER_IP
+```
+
+Run only the command appropriate to your VPS. Exit the SSH session to return to the LM.
+
+**d) Prepare the project and Ansible on the LM**
+
+```bash
+# LM
 git clone https://github.com/skrutikov/doc-wizard.git
 cd doc-wizard
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r deployment/ansible/requirements.txt
-cd deployment/ansible
-cp inventory.example.ini inventory.ini
+cp deployment/ansible/inventory.example.ini deployment/ansible/inventory.ini
 ```
 
-Set `ansible_host` in `inventory.ini` to the VPS IP address.
+Set `ansible_host` in `deployment/ansible/inventory.ini` to the VPS IP address. If the repository or inventory already exists, reuse it. Run the setup scripts from the repository root.
 
-Return to the repository root (`cd ../..`). Run the setup scripts from there on the local machine. If deploying a non-default branch, check it out in both clones.
+For a new VPS, continue with section 2. If the VPS is already fully configured, the LM setup is complete; do not repeat server provisioning or generate a new CI deployment key.
 
 ## 2. Bootstrap the VPS
 
