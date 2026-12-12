@@ -1,7 +1,7 @@
 name: DocWizard CI
 on:
   push:
-    branches: [main, ci-cd, "refactor/**"]
+    branches: [main, ci-cd, "fix-*", "refactor/**"]
   pull_request:
 jobs:
   backend:
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm install --no-audit --no-fund && npm run build
+      - run: npm ci --no-audit --no-fund && npm run build
         working-directory: frontend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend

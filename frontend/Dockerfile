@@ -1,7 +1,7 @@
 FROM node:22-alpine AS build
 WORKDIR /web
-COPY frontend/package.json ./
-RUN npm install --no-audit --no-fund
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY frontend/tsconfig.json frontend/vite.config.js ./
 COPY frontend/src ./src
 RUN npm run build
