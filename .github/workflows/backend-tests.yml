@@ -1,7 +1,7 @@
 name: DocWizard CI
 on:
   push:
-    branches: [main, ci-cd, "fix-*", "refactor/**"]
+    branches: [main, ci-cd, "fix-*", "refactor/**", "feature/**"]
   pull_request:
 jobs:
   backend:
