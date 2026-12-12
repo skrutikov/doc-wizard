@@ -25,3 +25,7 @@ The Docker Compose frontend is available at http://localhost:8081.
 ## Update dependencies
 
 Run `npm install` in `frontend/` when intentionally changing dependencies. Commit both `package.json` and `package-lock.json`. Local clean installs, CI and Docker builds use `npm ci` to install the locked dependency tree.
+
+## Chat streaming
+
+The frontend reads the POST `/api/response/stream` SSE response incrementally, preserves the session ID and passes cumulative text to assistant-ui. Assistant messages render Markdown and GFM tables. Stop cancels the browser request; an incomplete turn is not saved by the backend. Nginx disables proxy response buffering.

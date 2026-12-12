@@ -1,11 +1,16 @@
 """FastAPI endpoint for session-isolated RAG chat."""
+import json
 import logging
 import threading
 import time
+from collections.abc import AsyncIterator
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 
+from anyio import CancelScope
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -50,7 +55,7 @@ def _get_session(requested_id: UUID | None) -> tuple[str, ChatSession]:
     now = time.monotonic()
     with _sessions_lock:
         for key, value in list(_sessions.items()):
-            if now - value.last_seen > SESSION_TTL_SECONDS:
+            if not value.lock.locked() and now - value.last_seen > SESSION_TTL_SECONDS:
                 del _sessions[key]
         session_id = str(requested_id) if requested_id else None
         if not session_id or session_id not in _sessions:
@@ -81,7 +86,9 @@ def create_response(data: ChatRequest):
         raise HTTPException(status_code=422, detail="Message cannot be empty")
 
     session_id, session = _get_session(data.session_id)
-    with session.lock:
+    if not session.lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="A response is already running for this session")
+    try:
         # A whole user/assistant turn is handled atomically per session.
         history = session.history + ["User: " + user_message]
         try:
@@ -93,9 +100,75 @@ def create_response(data: ChatRequest):
             logger.exception("Ollama request failed")
             raise HTTPException(status_code=503, detail="Local language model unavailable") from exc
         session.history = (history + ["Assistant: " + answer])[-MAX_HISTORY_MESSAGES:]
+    finally:
         session.last_seen = time.monotonic()
+        session.lock.release()
 
     return {"session_id": session_id, "answer": answer}
+
+
+def sse(kind: str, **fields: str) -> str:
+    """One JSON envelope per SSE data frame, including multiline text safely."""
+    return "data: " + json.dumps({"type": kind, **fields}, ensure_ascii=False) + "\n\n"
+
+
+class ChatStreamingResponse(StreamingResponse):
+    """Close the generator even when the network send fails or is cancelled."""
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            with CancelScope(shield=True):
+                await self.body_iterator.aclose()
+
+
+async def stream_turn(session_id: str, session: ChatSession, message: str) -> AsyncIterator[str]:
+    # Never block the event loop or tie up threadpool workers waiting for a turn.
+    if not session.lock.acquire(blocking=False):
+        yield sse("error", message="A response is already running for this session")
+        return
+    try:
+        yield sse("session", session_id=session_id)
+        history = session.history + ["User: " + message]
+        chunks = []
+        async with aclosing(rag.stream_response(history)) as stream:
+            async for delta in stream:
+                chunks.append(delta)
+                yield sse("delta", text=delta)
+        answer = "".join(chunks)
+        if not answer.strip():
+            raise rag.RAGServiceError("LLM returned an empty response")
+        # A cancelled or failed turn must not add partial text to history.
+        session.history = (history + ["Assistant: " + answer])[-MAX_HISTORY_MESSAGES:]
+        terminal = sse("done")
+    except (FileNotFoundError, ValueError):
+        logger.exception("Invalid RAG index")
+        terminal = sse("error", message="Knowledge index unavailable")
+    except rag.RAGServiceError:
+        logger.exception("Ollama request failed")
+        terminal = sse("error", message="Local language model unavailable")
+    except Exception:
+        logger.exception("Unexpected streaming error")
+        terminal = sse("error", message="The document service is unavailable")
+    finally:
+        session.last_seen = time.monotonic()
+        session.lock.release()
+    # The next turn can start as soon as the client receives this terminal event.
+    yield terminal
+
+
+@app.post("/response/stream")
+async def create_streaming_response(data: ChatRequest):
+    message = data.message.strip()
+    if not message:
+        raise HTTPException(status_code=422, detail="Message cannot be empty")
+    session_id, session = _get_session(data.session_id)
+    return ChatStreamingResponse(
+        stream_turn(session_id, session, message),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )
 
 
 if __name__ == "__main__":
