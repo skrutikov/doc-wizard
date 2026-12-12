@@ -1,14 +1,13 @@
 """Small framework-free RAG pipeline using Ollama and PyTorch."""
 import logging
 import pickle
-from contextlib import aclosing
-from functools import lru_cache
 from collections.abc import AsyncIterator
-
-from starlette.concurrency import run_in_threadpool
+from functools import lru_cache
 
 import ollama
 import torch
+from anyio import CancelScope
+from starlette.concurrency import run_in_threadpool
 
 from src.constants import (
     CHAT_MODEL,
@@ -146,6 +145,7 @@ def get_response(chat_history: list[str]) -> str:
     except Exception as exc:
         raise RAGServiceError("Chat model unavailable") from exc
 
+
 async def stream_response(chat_history: list[str]) -> AsyncIterator[str]:
     """Stream answer text; require Ollama's final done record."""
     # Retrieval and query rewriting use the existing synchronous pipeline.
@@ -156,7 +156,7 @@ async def stream_response(chat_history: list[str]) -> AsyncIterator[str]:
         )
         has_text = False
         done = False
-        async with aclosing(stream):
+        try:
             async for part in stream:
                 text = part["message"]["content"]
                 if text:
@@ -165,6 +165,10 @@ async def stream_response(chat_history: list[str]) -> AsyncIterator[str]:
                 if part["done"]:
                     done = True
                     break
+        finally:
+            # Close the upstream HTTP stream even when the downstream client disconnects.
+            with CancelScope(shield=True):
+                await stream.aclose()
         if not done:
             raise RAGServiceError("LLM stream ended before completion")
         if not has_text:

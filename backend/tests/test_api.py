@@ -124,3 +124,23 @@ def test_busy_session_rejects_overlapping_turn():
         assert session.history == []
     finally:
         session.lock.release()
+
+def test_terminal_event_is_sent_after_session_lock_is_released(monkeypatch):
+    async def stream(history):
+        yield "Complete answer"
+
+    monkeypatch.setattr(main.rag, "stream_response", stream)
+
+    async def scenario():
+        session_id, session = main._get_session(None)
+        turn = main.stream_turn(session_id, session, "Hello")
+        try:
+            assert json.loads((await anext(turn))[6:])["type"] == "session"
+            assert json.loads((await anext(turn))[6:])["type"] == "delta"
+            assert json.loads((await anext(turn))[6:])["type"] == "done"
+            assert not session.lock.locked()
+            assert session.history == ["User: Hello", "Assistant: Complete answer"]
+        finally:
+            await turn.aclose()
+
+    asyncio.run(scenario())

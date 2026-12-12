@@ -83,3 +83,33 @@ test("incomplete response is reported rather than silently accepted", async ({ p
   await expect(page.getByRole("alert")).toContainText("The response ended unexpectedly");
   await expect(page.getByRole("button", {name:"Send"})).toBeVisible();
 });
+
+test("Stop cancels the HTTP request and restores the composer", async ({ page }) => {
+  await page.addInitScript(() => {
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      if (!String(input).endsWith("/api/response/stream")) return originalFetch(input, init);
+      const encoder = new TextEncoder();
+      const frame = (event: unknown) => encoder.encode("data: " + JSON.stringify(event) + "\n\n");
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(frame({type:"session", session_id:"8e912ca4-510b-4fc7-a6d5-0d7a043b685a"}));
+          controller.enqueue(frame({type:"delta", text:"Partial answer"}));
+          init?.signal?.addEventListener("abort", () => {
+            (window as any).streamAborted = true;
+            controller.error(new DOMException("Aborted", "AbortError"));
+          }, {once:true});
+        }
+      });
+      return new Response(body, {headers:{"Content-Type":"text/event-stream"}});
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("textbox", {name:"Your question"}).fill("Question");
+  await page.getByRole("button", {name:"Send"}).click();
+  await expect(page.locator(".answer")).toContainText("Partial answer");
+  await page.getByRole("button", {name:"Stop"}).click();
+  await expect.poll(() => page.evaluate(() => (window as any).streamAborted)).toBe(true);
+  await expect(page.getByRole("button", {name:"Send"})).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

@@ -107,7 +107,6 @@ def create_response(data: ChatRequest):
     return {"session_id": session_id, "answer": answer}
 
 
-
 def sse(kind: str, **fields: str) -> str:
     """One JSON envelope per SSE data frame, including multiline text safely."""
     return "data: " + json.dumps({"type": kind, **fields}, ensure_ascii=False) + "\n\n"
@@ -142,19 +141,21 @@ async def stream_turn(session_id: str, session: ChatSession, message: str) -> As
             raise rag.RAGServiceError("LLM returned an empty response")
         # A cancelled or failed turn must not add partial text to history.
         session.history = (history + ["Assistant: " + answer])[-MAX_HISTORY_MESSAGES:]
-        yield sse("done")
+        terminal = sse("done")
     except (FileNotFoundError, ValueError):
         logger.exception("Invalid RAG index")
-        yield sse("error", message="Knowledge index unavailable")
+        terminal = sse("error", message="Knowledge index unavailable")
     except rag.RAGServiceError:
         logger.exception("Ollama request failed")
-        yield sse("error", message="Local language model unavailable")
+        terminal = sse("error", message="Local language model unavailable")
     except Exception:
         logger.exception("Unexpected streaming error")
-        yield sse("error", message="The document service is unavailable")
+        terminal = sse("error", message="The document service is unavailable")
     finally:
         session.last_seen = time.monotonic()
         session.lock.release()
+    # The next turn can start as soon as the client receives this terminal event.
+    yield terminal
 
 
 @app.post("/response/stream")
