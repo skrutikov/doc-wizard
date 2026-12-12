@@ -1,6 +1,9 @@
 import React, { useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AssistantRuntimeProvider, useLocalRuntime, ThreadPrimitive, ComposerPrimitive, MessagePrimitive, type ChatModelAdapter } from "@assistant-ui/react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { readChatEvents } from "./stream";
 import "./style.css";
 
 function Workspace() {
@@ -18,17 +21,24 @@ function Chat({session,onNew}: {session: React.MutableRefObject<string | null>; 
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
   const adapter = useMemo<ChatModelAdapter>(() => ({
-    async run({messages,abortSignal}) {
+    async *run({messages,abortSignal}) {
       setError("");
       setBusy(true);
       try {
         const last = messages[messages.length - 1];
         const message = last.content.map(part => part.type === "text" ? part.text : "").join("\n");
-        const response = await fetch("/api/response", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,session_id:session.current}),signal:abortSignal});
-        if (!response.ok) throw new Error("The document service is unavailable. Please try again or start a new chat.");
-        const data = await response.json() as {session_id:string;answer:string};
-        session.current = data.session_id;
-        return {content:[{type:"text",text:data.answer}]};
+        const response = await fetch("/api/response/stream", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,session_id:session.current}),signal:abortSignal});
+        let answer = "";
+        for await (const event of readChatEvents(response)) {
+          if (abortSignal.aborted) return;
+          if (event.type === "session") session.current = event.session_id;
+          else if (event.type === "delta") {
+            answer += event.text;
+            // assistant-ui expects cumulative message snapshots, not individual deltas.
+            yield {content:[{type:"text",text:answer}]};
+          } else if (event.type === "error") throw new Error(event.message);
+          else if (event.type === "done") return;
+        }
       } catch (e) {
         if (!abortSignal.aborted) setError(e instanceof Error ? e.message : "Request failed.");
         throw e;
@@ -53,7 +63,7 @@ function Chat({session,onNew}: {session: React.MutableRefObject<string | null>; 
           <div className="bottom">{error && <p role="alert" className="error">{error}</p>}
             <ComposerPrimitive.Root className="composer">
               <ComposerPrimitive.Input className="input" placeholder="Ask a question…" aria-label="Your question" maxLength={4000}/>
-              <ComposerPrimitive.Send className="send" disabled={busy}>Send ↑</ComposerPrimitive.Send>
+              {busy ? <ComposerPrimitive.Cancel className="send stop">Stop</ComposerPrimitive.Cancel> : <ComposerPrimitive.Send className="send">Send ↑</ComposerPrimitive.Send>}
             </ComposerPrimitive.Root><p className="foot">AI can make mistakes. Verify important information.</p>
           </div>
         </ThreadPrimitive.Root>
@@ -62,5 +72,11 @@ function Chat({session,onNew}: {session: React.MutableRefObject<string | null>; 
   </AssistantRuntimeProvider>;
 }
 function UserMessage(){return <MessagePrimitive.Root className="message user"><div className="bubble"><MessagePrimitive.Parts/></div></MessagePrimitive.Root>;}
-function AssistantMessage(){return <MessagePrimitive.Root className="message assistant"><strong>✦ DocWizard</strong><div className="answer"><MessagePrimitive.Parts/></div></MessagePrimitive.Root>;}
+function MarkdownText({text}: {text: string}) {
+  return <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={["img"]} components={{
+    a: ({node, ...props}) => <a {...props} target="_blank" rel="noopener noreferrer"/>,
+    table: ({node, ...props}) => <div className="table-scroll"><table {...props}/></div>,
+  }}>{text}</Markdown>;
+}
+function AssistantMessage(){return <MessagePrimitive.Root className="message assistant"><strong>✦ DocWizard</strong><div className="answer"><MessagePrimitive.Parts components={{Text:MarkdownText}}/></div></MessagePrimitive.Root>;}
 createRoot(document.getElementById("root")!).render(<Workspace/>);

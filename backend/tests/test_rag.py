@@ -1,3 +1,4 @@
+import asyncio
 import pickle
 import pytest
 import torch
@@ -23,3 +24,36 @@ def test_index_mismatch(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="out of sync"):
         rag.load_index()
     rag.load_index.cache_clear()
+
+@pytest.mark.parametrize("final_record,expected_error", [(True, None), (False, "before completion")])
+def test_ollama_stream_requires_completion(monkeypatch, final_record, expected_error):
+    monkeypatch.setattr(rag, "build_messages", lambda history: [{"role": "user", "content": "Question"}])
+    closed = []
+
+    class FakeAsyncOllama:
+        async def chat(self, **kwargs):
+            assert kwargs["stream"] is True
+            assert kwargs["messages"][0]["content"] == "Question"
+
+            async def parts():
+                try:
+                    yield {"message": {"content": "Hello "}, "done": False}
+                    yield {"message": {"content": "world"}, "done": False}
+                    if final_record:
+                        yield {"message": {"content": ""}, "done": True}
+                finally:
+                    closed.append(True)
+
+            return parts()
+
+    monkeypatch.setattr(rag, "async_ollama_client", FakeAsyncOllama())
+
+    async def collect():
+        return [chunk async for chunk in rag.stream_response(["User: Question"])]
+
+    if expected_error:
+        with pytest.raises(rag.RAGServiceError, match=expected_error):
+            asyncio.run(collect())
+    else:
+        assert asyncio.run(collect()) == ["Hello ", "world"]
+    assert closed == [True]
