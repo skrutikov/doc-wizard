@@ -1,0 +1,54 @@
+# RAG tuning log
+
+Track one controlled change at a time against the same NIST dataset and judge.
+
+![RAG evaluation score comparison](charts/rag-scores.svg)
+
+## Experiment history
+
+| Run | Change | Answer relevancy | Refusal correctness | Faithfulness | Contextual precision | Contextual recall | Correctness |
+|---|---|---:|---:|---:|---:|---:|---:|
+| baseline | Initial advanced RAG implementation | 0.9183 | 0.9000 | 0.8829 | 0.8500 | 0.7000 | 0.6800 |
+
+Scores are mean judge scores, not percentages of correct answers. The chart shows at most the latest five runs; the table retains every run.
+
+## Run notes
+
+### baseline — 2026-12-13
+
+Initial advanced RAG implementation
+
+First complete evaluation run.
+
+- Provenance: report.
+- Threshold: 0.70.
+- Metric evaluations: 52; errors: 0.
+- Capture commit: `e602a70eaf969604143c1674ab6b3bb15ef99b26`.
+- Dataset SHA-256: `34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544`.
+- Judge: `qwen2.5:7b`.
+
+## Planned experiments
+
+| Iteration | Change | Hypothesis |
+|---|---|---|
+| V1 | Neighbouring-chunk expansion | Improve contextual recall |
+| V2 | Explicitly permit synthesis in the generation prompt | Improve correctness |
+| V3 | Pass the resolved follow-up question to generation | Improve follow-up correctness |
+| V4 | Hybrid retrieval | Improve ranking and evidence coverage |
+| V5 | Agentic RAG | Measure whether adaptive retrieval helps |
+
+These are hypotheses, not measured improvements. Run the same evaluation after each change.
+
+## Record a run
+
+From the repository root:
+
+```bash
+./evaluation/run.sh capture v1
+./evaluation/run.sh score v1
+python3 -m evaluation.record_run v1 --change "Neighbouring-chunk expansion" --notes "Observed results and decision."
+```
+
+Commit `evaluation/history.json`, this log and the SVG together. Full captures and judge reports remain local and should be retained for later MLflow import. The initial console-only baseline can be enriched with its original report using `--replace`.
+
+Compare runs using the same dataset, judge configuration and metric version; preserve model digests and corpus/index fingerprints to explain changes. Do not select a production threshold from this small development dataset alone.

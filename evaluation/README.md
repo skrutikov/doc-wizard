@@ -1,0 +1,39 @@
+# RAG evaluation
+
+A fixed, versioned dataset of 12 manually authored reference cases from the bundled NIST corpus (including two fixed-history follow-ups and two unanswerable questions). The expected answers are paraphrased references; page anchors are checked against the original PDFs in CI. A fixed history makes follow-up comparisons reproducible, but does not measure a whole conversation with changing model outputs.
+
+## Run locally
+
+Start the usual application, then pull a separate local judge model:
+
+```bash
+./start_gpu.sh
+docker compose exec ollama ollama pull qwen2.5:7b
+./evaluation/run.sh capture baseline
+./evaluation/run.sh score baseline
+```
+
+Capture calls the existing streaming RAG implementation with the actual index and models, preserving the answer, exact ordered retrieval passages, metadata, deterministic checks, time to first text and total latency. It does not expose a debug endpoint, change prompts or re-run retrieval. Scoring uses DeepEval in LLM-only mode with an explicit local Ollama judge (8192-token context, temperature 0). The judge is separate from the generation model but not a human expert. It can be slow or inaccurate; inspect reasons and manually audit difficult cases. No paid API key is needed. The judge image is built only when requested and never deployed to Contabo.
+
+Try one case before the full suite:
+
+```bash
+./evaluation/run.sh capture smoke --case cloud-characteristics
+./evaluation/run.sh score smoke
+```
+
+Repeat captures with `--repeat 3` if desired. Set `--judge MODEL_TAG` on score to select a different already-pulled local model. Use the same judge/digest, dataset and metric version for comparisons. Do not overwrite an existing capture or report: choose a fresh run name. Results are saved under `evaluation/results/` (ignored by Git). Capture is independent of judging, so a failed judge does not require regenerating responses. The judge writes JSON directly to a dedicated mounted temporary file; console output cannot contaminate the report. If an earlier scoring attempt ended with `Invalid JSON report`, simply rerun `score` using the existing capture. For scoring errors, inspect the saved report, remove or rename only that report, and rerun scoring.
+
+## Metrics
+
+- Correctness (G-Eval): reference answer completeness, correctness and requested format.
+- Answer relevancy: alignment to the question (resolved question for fixed follow-ups).
+- Faithfulness: support from retrieved passages.
+- Contextual precision: relevance ordering of retrieved passages.
+- Contextual recall: whether retrieved passages support the reference answer.
+- Refusal correctness (G-Eval): correct abstention on unanswerable questions.
+- Deterministic checks: citation label validity/presence, reference document/page hits, selected required terms, table format, empty retrieval for out-of-scope cases. A page hit does not prove that the correct chunk was retrieved.
+
+Scores use an initial exploratory 0.7 threshold, not a production quality gate. For an answerable question with no retrieval, recall is zero and faithfulness/precision are skipped. Unanswerable cases use refusal correctness rather than inapplicable RAG metrics. Metric errors are distinct from low scores and excluded from means, with counts shown. Latencies are measured in the RAG process, not through HTTP/Nginx, and include model loading; compare warm/cold runs carefully.
+
+Ordinary CI validates reference anchors, capture, score/report logic and judge dependency compatibility without running LLMs. Live evaluation is manual to avoid long CI runs and cloud costs.
