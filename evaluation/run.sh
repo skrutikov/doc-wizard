@@ -13,10 +13,12 @@ if [[ "$phase" == capture ]]; then
     [[ ! -e "$output" ]] || { echo "Capture already exists: $output" >&2; exit 2; }
     temp="$(mktemp evaluation/results/.capture.XXXXXX)"
     trap 'rm -f "$temp"' EXIT
-    # Reuse the already built backend image, the running Ollama service and index.
+    # Capture the exact checked-out RAG source, not a possibly stale image copy.
+    git diff --quiet HEAD -- backend/src evaluation || { echo "Commit RAG/evaluation changes before capture" >&2; exit 2; }
     docker compose run --rm --no-deps -T \
         -e EVAL_GIT_COMMIT="$(git rev-parse HEAD)" \
         -v "$PWD/evaluation:/app/evaluation:ro" \
+        -v "$PWD/backend/src:/app/src:ro" \
         backend python -m evaluation.capture "$@" > "$temp"
     mv "$temp" "$output"
 elif [[ "$phase" == score ]]; then

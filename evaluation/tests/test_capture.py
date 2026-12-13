@@ -9,24 +9,28 @@ from evaluation.score import summarize
 
 def test_dataset_anchors_match_original_pdfs():
     import re
+    import unicodedata
     from PyPDF2 import PdfReader
     corpus = Path(__file__).resolve().parents[2] / "ingest" / "corpus"
     manifest = json.loads((corpus / "manifest.json").read_text())
     pages = {d["id"]: [p.extract_text() or "" for p in PdfReader(str(corpus / d["file"])).pages] for d in manifest}
 
     def normalize(text):
-        return re.sub(r"\s+", " ", text).casefold()
+        return re.sub(r"[\s\u00ad\u2010\u2011-]+", "", unicodedata.normalize("NFKC", text)).casefold()
 
     cases = load_dataset()
     assert len(cases) == 12
     assert sum(bool(c.get("refusal")) for c in cases) == 2
+    missing = []
     for case in cases:
         for evidence in case["evidence"]:
             doc = pages[evidence["document_id"]]
             selected = [doc[i-1] for i in evidence["pages"]] if evidence.get("pages") else doc
             text = normalize(" ".join(selected))
             for anchor in evidence["anchors"]:
-                assert normalize(anchor) in text, (case["id"], evidence["document_id"], anchor)
+                if normalize(anchor) not in text:
+                    missing.append((case["id"], evidence["document_id"], anchor))
+    assert not missing, missing
 
 
 def test_checks_citation_and_required_terms():

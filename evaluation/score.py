@@ -8,9 +8,9 @@ from pathlib import Path
 from statistics import mean
 
 # Explicitly disable optional telemetry and remote evaluation features.
-os.environ["DEEPEVAL_TELEMETRY_OPT_OUT"] = "YES"
-os.environ["DEEPEVAL_DISABLE_TRACING"] = "1"
-os.environ["CONFIDENT_TRACE_FLUSH"] = "0"
+os.environ["DEEPEVAL_TELEMETRY_OPT_OUT"] = "1"
+os.environ["DEEPEVAL_AUTO_TRACE"] = "0"
+os.environ["DEEPEVAL_DISABLE_DOTENV"] = "1"
 
 THRESHOLD = 0.7
 REFUSAL = "refusal_correctness"
@@ -35,14 +35,14 @@ def metric_set(judge, row):
     )
     if row["case"].get("refusal"):
         return [(REFUSAL, correctness)]
-    metrics = [("correctness", correctness), ("answer_relevancy", AnswerRelevancyMetric(**common))]
+    metrics = [("correctness", correctness), ("answer_relevancy", AnswerRelevancyMetric(eval_mode="llm", **common))]
     # Empty retrieval means recall=0 for answerable questions; faithfulness and
     # ranking precision are undefined, not artificially perfect.
     if row["retrieval_context"]:
         metrics.extend([
-            ("faithfulness", FaithfulnessMetric(**common)),
-            ("contextual_precision", ContextualPrecisionMetric(**common)),
-            ("contextual_recall", ContextualRecallMetric(**common)),
+            ("faithfulness", FaithfulnessMetric(eval_mode="llm", **common)),
+            ("contextual_precision", ContextualPrecisionMetric(eval_mode="llm", **common)),
+            ("contextual_recall", ContextualRecallMetric(eval_mode="llm", **common)),
         ])
     return metrics
 
@@ -109,13 +109,14 @@ def main():
         raise SystemExit(f"Judge model {args.judge} not installed; pull it first")
     if args.judge in data["models"] or digest in data["models"].values():
         raise SystemExit("Use a judge different from the RAG models")
-    judge = OllamaModel(model=args.judge, base_url=base, temperature=0)
+    judge = OllamaModel(model=args.judge, base_url=base, temperature=0,
+                        generation_kwargs={"num_ctx": 8192})
     rows = []
     for row in data["cases"]:
         print(f"Score {row['repeat']}: {row['case']['id']}", file=sys.stderr, flush=True)
         rows.append(evaluate_row(row, judge))
     summary = summarize(rows)
-    report = {**data, "judge": {"model": args.judge, "digest": digest},
+    report = {**data, "judge": {"model": args.judge, "digest": digest, "temperature": 0, "num_ctx": 8192},
               "deepeval": version("deepeval"), "threshold": THRESHOLD,
               "cases": rows, "summary": summary}
     print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))

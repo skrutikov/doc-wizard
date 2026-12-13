@@ -5,7 +5,7 @@ from evaluation.score import make_test_case, metric_set
 
 def test_deepeval_metric_contract():
     from deepeval.models import OllamaModel
-    judge = OllamaModel(model="qwen2.5:7b", base_url="http://127.0.0.1:11434", temperature=0)
+    judge = OllamaModel(model="qwen2.5:7b", base_url="http://127.0.0.1:11434", temperature=0, generation_kwargs={"num_ctx":8192})
     case = load_dataset()[0]
     row = {"case":case,"actual_output":"Example","retrieval_context":["Example evidence"]}
     assert make_test_case(row).expected_output == case["expected"]

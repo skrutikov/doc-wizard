@@ -13,7 +13,7 @@ docker compose exec ollama ollama pull qwen2.5:7b
 ./evaluation/run.sh score baseline
 ```
 
-Capture calls the existing streaming RAG implementation with the actual index and models, preserving the answer, exact ordered retrieval passages, metadata, deterministic checks, time to first text and total latency. It does not expose a debug endpoint, change prompts or re-run retrieval. Scoring uses DeepEval with an explicit local Ollama judge. The judge is separate from the generation model but not a human expert. It can be slow or inaccurate; inspect reasons and manually audit difficult cases. No paid API key is needed. The judge image is built only when requested and never deployed to Contabo.
+Capture calls the existing streaming RAG implementation with the actual index and models, preserving the answer, exact ordered retrieval passages, metadata, deterministic checks, time to first text and total latency. It does not expose a debug endpoint, change prompts or re-run retrieval. Scoring uses DeepEval in LLM-only mode with an explicit local Ollama judge (8192-token context, temperature 0). The judge is separate from the generation model but not a human expert. It can be slow or inaccurate; inspect reasons and manually audit difficult cases. No paid API key is needed. The judge image is built only when requested and never deployed to Contabo.
 
 Try one case before the full suite:
 

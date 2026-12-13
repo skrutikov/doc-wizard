@@ -118,6 +118,7 @@ async def run(args):
             "index_sha256": hashlib.sha256(index_bytes).hexdigest(),
             "corpus_id": index["corpus_id"], "chunk_version": index["chunk_version"],
             "models": model_digests, "ollama_client": version("ollama"),
+            "rag_source_sha256": hashlib.sha256(Path(rag.__file__).read_bytes()).hexdigest(),
             "top_k": constants.TOP_K, "min_similarity": constants.MIN_SIMILARITY,
             "repeat": args.repeat, "cases": rows}
 
