@@ -7,7 +7,7 @@ from src import main
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch):
     main._sessions.clear()
-    monkeypatch.setattr(main.rag, "get_response", lambda history: "Reply")
+    monkeypatch.setattr(main.rag, "get_response", lambda history: ("Reply", []))
     yield
     main._sessions.clear()
 
@@ -27,10 +27,10 @@ def test_sessions():
 def test_empty_message():
     assert TestClient(main.app).post("/response", json={"message": "  "}).status_code == 422
 
-def test_text_only_contract():
+def test_response_contract():
     response = TestClient(main.app).post("/response", json={"message": "Hello"})
     assert response.status_code == 200
-    assert set(response.json()) == {"session_id", "answer"}
+    assert set(response.json()) == {"session_id", "answer", "sources"}
     assert response.json()["answer"] == "Reply"
 
 def test_model_failure(monkeypatch):
@@ -144,3 +144,13 @@ def test_terminal_event_is_sent_after_session_lock_is_released(monkeypatch):
             await turn.aclose()
 
     asyncio.run(scenario())
+
+def test_sources_are_sent_only_on_completed_stream(monkeypatch):
+    source = {"citation": "S1", "title": "Cloud Computing", "page": 5, "score": 0.81}
+    async def stream(history):
+        yield "Cloud computing [S1]."
+        yield main.rag.RetrievedSources([source])
+    monkeypatch.setattr(main.rag, "stream_response", stream)
+    result = events(TestClient(main.app).post("/response/stream", json={"message": "Cloud?"}))
+    assert result[-1] == {"type": "done", "sources": [source]}
+    assert result[1] == {"type": "delta", "text": "Cloud computing [S1]."}

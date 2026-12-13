@@ -92,7 +92,7 @@ def create_response(data: ChatRequest):
         # A whole user/assistant turn is handled atomically per session.
         history = session.history + ["User: " + user_message]
         try:
-            answer = rag.get_response(history)
+            answer, sources = rag.get_response(history)
         except (FileNotFoundError, ValueError) as exc:
             logger.exception("Invalid RAG index")
             raise HTTPException(status_code=500, detail="Knowledge index unavailable") from exc
@@ -104,10 +104,10 @@ def create_response(data: ChatRequest):
         session.last_seen = time.monotonic()
         session.lock.release()
 
-    return {"session_id": session_id, "answer": answer}
+    return {"session_id": session_id, "answer": answer, "sources": sources}
 
 
-def sse(kind: str, **fields: str) -> str:
+def sse(kind: str, **fields) -> str:
     """One JSON envelope per SSE data frame, including multiline text safely."""
     return "data: " + json.dumps({"type": kind, **fields}, ensure_ascii=False) + "\n\n"
 
@@ -132,16 +132,20 @@ async def stream_turn(session_id: str, session: ChatSession, message: str) -> As
         yield sse("session", session_id=session_id)
         history = session.history + ["User: " + message]
         chunks = []
+        sources = []
         async with aclosing(rag.stream_response(history)) as stream:
             async for delta in stream:
-                chunks.append(delta)
-                yield sse("delta", text=delta)
+                if isinstance(delta, rag.RetrievedSources):
+                    sources = delta.sources
+                else:
+                    chunks.append(delta)
+                    yield sse("delta", text=delta)
         answer = "".join(chunks)
         if not answer.strip():
             raise rag.RAGServiceError("LLM returned an empty response")
         # A cancelled or failed turn must not add partial text to history.
         session.history = (history + ["Assistant: " + answer])[-MAX_HISTORY_MESSAGES:]
-        terminal = sse("done")
+        terminal = sse("done", sources=sources)
     except (FileNotFoundError, ValueError):
         logger.exception("Invalid RAG index")
         terminal = sse("error", message="Knowledge index unavailable")

@@ -12,8 +12,7 @@ TOP_K = int(os.getenv("TOP_K", "3"))
 # Keep these paths identical for indexing and inference. In Docker the
 # two containers share a volume; local development defaults to backend/.
 KNOWLEDGE_BASE_DIR = Path(os.getenv("KNOWLEDGE_BASE_DIR", str(BACKEND_DIR)))
-KNOWLEDGE_BASE_FILE_PATH = KNOWLEDGE_BASE_DIR / "vault.txt"
-KNOWLEDGE_BASE_EMBEDDINGS_FILE_PATH = KNOWLEDGE_BASE_DIR / "embeddings.emb"
+INDEX_FILE_PATH = KNOWLEDGE_BASE_DIR / "index-v2.json"
 
 SESSION_TTL_SECONDS = int(os.getenv("SESSION_TTL_SECONDS", "3600"))
 MAX_HISTORY_MESSAGES = int(os.getenv("MAX_HISTORY_MESSAGES", "16"))
