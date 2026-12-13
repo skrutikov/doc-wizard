@@ -20,6 +20,10 @@ The startup script detects NVIDIA GPU support in Docker automatically. Use `./st
 
 The bundled knowledge base contains five original NIST publications on cloud computing, contingency planning, container security and generative AI risk. Answers stream with page-level source references. To replace or extend it with PDFs, follow the [ingestion instructions](ingest/README.md).
 
+## Retrieval modes
+
+Classic dense RAG (V3) is the default for local and VPS use. Optional bounded agentic retrieval uses Pydantic AI with separate search planning and evidence selection. See the [backend instructions](backend/README.md#agentic-evidence-planning-v5b--v5c) for activation and the [tuning log](docs/RAG_TUNING.md) for the measured trade-offs.
+
 ## Components
 
 - [Backend](backend/README.md): FastAPI, retrieval and Ollama integration.

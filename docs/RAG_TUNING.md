@@ -122,7 +122,7 @@ Same model; dedicated selector; unchanged LLM call budget.
 
 Stronger agent model
 
-Qwen 2.5 7B planner and selector; Gemma 3 4B generator.]
+Qwen 2.5 7B planner and selector; Gemma 3 4B generator.
 
 - Provenance: report.
 - Threshold: 0.70.
@@ -140,13 +140,27 @@ Compared with V3, V4 increased mean answer relevancy from 0.9633 to 1.0000, but 
 
 The decision is provisional: each version has only one run on 12 development questions, and the local judge has produced inconsistent assessments. Historical scores and provenance remain unchanged; this configuration change restores the V3 ranking rather than claiming a new measured improvement.
 
-Use `RETRIEVAL_STRATEGY=dense` (default) or `RETRIEVAL_STRATEGY=hybrid` for future experiments. V5 agentic retrieval should start from dense mode.
+Use `RETRIEVAL_STRATEGY=dense` (default) or `RETRIEVAL_STRATEGY=hybrid` for future experiments. Agentic experiments also start from dense mode.
 
-## Agentic retrieval decision (V5 → V5b)
+## Agentic retrieval decision (V5 → V5b → V5c)
 
-V5 recorded 0.7400 correctness versus V3's 0.7700. In its 12-case capture, the planner stalled on nine answerable cases and exhausted its budget on one; two out-of-scope cases skipped planning. Only one of 39 newly retrieved passages reached generation. Median substantive response time was 4.89 s versus V3's 2.02 s on the local GPU machine.
+V5 recorded 0.7400 correctness versus V3's 0.7700. Nine of ten answerable cases stalled and one exhausted its budget; only one of 39 newly retrieved passages reached generation. V5b separates bounded search decisions from a dedicated final evidence selector. The entire candidate pool remains available, including newly discovered passages.
 
-V5b separates search decisions from a dedicated final evidence selector. The entire bounded pool is available to selection, including newly discovered passages. This avoids silently truncating the pool to the original six passages. The same models and initial retrieval are retained for the next experiment. Classic V3 remains the production default; V5b has not yet been measured.
+V5b completed selection in all ten substantive cases, using 16 of 46 new passages after 17 additional searches. It achieved 0.7900 correctness, but faithfulness declined to 0.7756. No planner voluntarily finished searching.
+
+V5c changed only the agent model to Qwen 2.5 7B; Gemma 3 4B remained the generator. All ten substantive planners voluntarily finished: seven without additional retrieval, three after one search. Three selection calls admitted four of nine newly retrieved passages across two questions. Both out-of-scope cases skipped planning. There were no fallbacks.
+
+| Agent outcome | V5 | V5b | V5c |
+|---|---:|---:|---:|
+| Voluntary planner stops (of 10) | 0 | 0 | 10 |
+| Extra searches | 13 | 17 | 3 |
+| New passages retrieved | 39 | 46 | 9 |
+| New passages used | 1 | 16 | 4 |
+| Median total latency, substantive cases (GPU) | 4.89 s | 3.67 s | 2.43 s |
+
+**Final decision: retain V3 classic dense RAG as the production default.** V3's median latency was 2.02 s. V5c improved contextual precision (0.9306 versus 0.8472), but did not improve correctness (0.7600 versus 0.7700), faithfulness (0.9050 versus 0.9207) or contextual recall (0.9000 versus 1.0000). V5b/V5c remain opt-in modes of the same two-stage agentic architecture. No second agent model is required for the CPU-only production deployment.
+
+Limitations: 12 development questions, one capture per version, GPU timings rather than CPU or HTTP measurements. The V5c agent and judge use the same Qwen model and digest; evaluator bias is possible. The cloud-characteristics case names measured service but lacks its actual definition in retrieved context; the smoke answer conflates it with SaaS. The SaaS follow-up loses the intended comparison of consumer control. Judge scores and exact-term checks can disagree with manual review. Preserve raw local captures and reports for independent rescoring; use a larger holdout set before claiming general improvements. Section-aware chunking and parent-document retrieval are candidates for future work, not measured results.
 
 ## Experiment roadmap
 
@@ -158,6 +172,7 @@ V5b separates search decisions from a dedicated final evidence selector. The ent
 | V4 | Hybrid retrieval | Improve ranking and evidence coverage | Measured |
 | V5 | Agentic RAG | Measure whether adaptive retrieval helps | Measured |
 | V5b | Separate search planning and evidence selection | Use useful new evidence within the same call budget | Measured |
+| V5c | Qwen 2.5 7B planner and selector | Reduce unnecessary searches and improve selection | Measured |
 
 These are hypotheses, not measured improvements. Run the same evaluation after each change.
 

@@ -69,11 +69,13 @@ python3 -m evaluation.record_run v4 --change "Hybrid retrieval: BM25 + reciproca
 V3 dense retrieval is restored by default; V4 is opt-in. The capture records the active strategy and includes hybrid parameters only in hybrid mode. Use a fresh run ID to verify the selected configuration without overwriting historical measurements:
 
 ```bash
-RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v3-final
+RAG_MODE=classic RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v3-final
 ./evaluation/run.sh score v3-final
 ```
 
-## V5: bounded agentic retrieval (Pydantic AI)
+## V5: historical bounded agentic retrieval (Pydantic AI)
+
+The V5 commands below document the historical experiment. Use the recorded V5 capture commit from the tuning log to reproduce it; the current code implements V5b/V5c.
 
 The production default remains classic V3. Rebuild the backend once for the new dependency. Use the same generator, embedding model, index, judge and dataset. Enable agentic mode only for the capture container:
 
@@ -109,3 +111,15 @@ python3 -m evaluation.record_run v5b --change "Separate search planning and evid
 ```
 
 Keep `AGENT_MODEL` unset for this experiment so the same Gemma model is used. It can later be set to another installed Ollama tag for a separate experiment, with the tag and digest captured in agent metadata. If the agent model is also the evaluation judge, disclose the resulting potential evaluator bias. Historical V5 reports are retained; rerun the historical capture commit to reproduce V5 rather than using the current implementation.
+
+## V5c: independent agent model (final experiment)
+
+Use the V5b architecture with Qwen for the planner and selector and keep the Gemma generator unchanged. Pull Qwen once if it is not installed. Use fresh run IDs if the original results already exist.
+
+```bash
+RAG_MODE=agentic AGENT_MODEL=qwen2.5:7b RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v5c
+./evaluation/run.sh score v5c
+python3 -m evaluation.record_run v5c --change "Stronger agent model" --notes "Qwen 2.5 7B planner and selector; Gemma 3 4B generator."
+```
+
+The agent and the judge share the same model in this experiment. Keep these results labelled accordingly. The [tuning log](../docs/RAG_TUNING.md) records the final decision: keep V3 classic dense RAG for deployment, retain V5b/V5c for opt-in experiments, and preserve local reports for future independent rescoring. No reindexing or production model change is required.

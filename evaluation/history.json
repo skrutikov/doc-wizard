@@ -528,7 +528,7 @@
     "id": "v5c",
     "date": "2026-12-13",
     "change": "Stronger agent model",
-    "notes": "Qwen 2.5 7B planner and selector; Gemma 3 4B generator.]",
+    "notes": "Qwen 2.5 7B planner and selector; Gemma 3 4B generator.",
     "provenance": "report",
     "report_sha256": "b9e852a4dea6008ed3ea48c1f5b0df159eabe672bf36f64f7ccb72aaea8238f6",
     "threshold": 0.7,
