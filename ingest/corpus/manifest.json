@@ -1,0 +1,47 @@
+[
+  {
+    "id": "nist-sp-800-145",
+    "title": "The NIST Definition of Cloud Computing",
+    "year": 2011,
+    "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-145.pdf",
+    "pages": 7,
+    "file": "nist-sp-800-145.pdf",
+    "publisher": "NIST"
+  },
+  {
+    "id": "nist-sp-800-146",
+    "title": "Cloud Computing Synopsis and Recommendations",
+    "year": 2012,
+    "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-146.pdf",
+    "pages": 81,
+    "file": "nist-sp-800-146.pdf",
+    "publisher": "NIST"
+  },
+  {
+    "id": "nist-sp-800-34r1",
+    "title": "Contingency Planning Guide for Federal Information Systems (Rev. 1)",
+    "year": 2010,
+    "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-34r1.pdf",
+    "pages": 149,
+    "file": "nist-sp-800-34r1.pdf",
+    "publisher": "NIST"
+  },
+  {
+    "id": "nist-sp-800-190",
+    "title": "Application Container Security Guide",
+    "year": 2017,
+    "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-190.pdf",
+    "pages": 63,
+    "file": "nist-sp-800-190.pdf",
+    "publisher": "NIST"
+  },
+  {
+    "id": "nist-ai-600-1",
+    "title": "Artificial Intelligence Risk Management Framework: Generative Artificial Intelligence Profile",
+    "year": 2024,
+    "url": "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf",
+    "pages": 64,
+    "file": "nist-ai-600-1.pdf",
+    "publisher": "NIST"
+  }
+]

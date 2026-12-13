@@ -1,0 +1,25 @@
+name: Import official NIST PDFs
+on:
+  push:
+    branches: [feature/advanced-rag]
+    paths: [".github/workflows/import-nist.yml"]
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install PyPDF2==3.0.1
+      - run: python -m ingest.download_documents --record-hashes
+      - name: Commit verified original PDFs and checksums to feature branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ingest/corpus/*.pdf ingest/corpus/manifest.json
+          git commit -m "Add official NIST PDF corpus with SHA-256 checksums"
+          git push origin HEAD:refs/heads/feature/advanced-rag
