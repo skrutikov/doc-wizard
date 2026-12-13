@@ -1,8 +1,30 @@
 // DocWizard's small POST/SSE protocol. Fetch supports request bodies and AbortSignal.
+export type Source = {
+  citation: string;
+  chunk_id: string;
+  document_id: string;
+  title: string;
+  year: number | null;
+  page: number;
+  url: string | null;
+  score: number;
+};
+
+function isSource(value: unknown): value is Source {
+  if (!value || typeof value !== "object") return false;
+  const s = value as Source;
+  return typeof s.citation === "string" && /^S[1-9]\d*$/.test(s.citation) &&
+    typeof s.chunk_id === "string" && typeof s.document_id === "string" &&
+    typeof s.title === "string" && (s.year === null || Number.isInteger(s.year)) &&
+    Number.isInteger(s.page) && s.page >= 1 &&
+    (s.url === null || typeof s.url === "string") &&
+    Number.isFinite(s.score) && s.score >= -1 && s.score <= 1;
+}
+
 export type ChatEvent =
   | { type: "session"; session_id: string }
   | { type: "delta"; text: string }
-  | { type: "done" }
+  | { type: "done"; sources?: Source[] }
   | { type: "error"; message: string };
 
 function parseFrame(frame: string): ChatEvent | undefined {
@@ -14,7 +36,8 @@ function parseFrame(frame: string): ChatEvent | undefined {
     return event;
   if (event?.type === "delta" && typeof event.text === "string") return event;
   if (event?.type === "error" && typeof event.message === "string") return event;
-  if (event?.type === "done") return event;
+  if (event?.type === "done" && (event.sources === undefined ||
+      (Array.isArray(event.sources) && event.sources.every(isSource)))) return event;
   throw new Error("Invalid response event from the document service.");
 }
 

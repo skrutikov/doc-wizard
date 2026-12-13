@@ -35,8 +35,7 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # One-shot bootstrap: use real LFS vectors if present, otherwise embed
-  # the bundled demo vault automatically. No Git LFS client required.
+  # One-shot bootstrap: build or reuse the versioned bundled NIST corpus index.
   knowledge-init:
     image: doc-wizard-ingest:local
     build:

@@ -21,3 +21,6 @@ infra/ansible/inventory.ini
 
 .docwizard-previous-release.json
 .docwizard-previous-release.json.tmp
+
+# Locally generated knowledge index
+backend/index-v2.json
