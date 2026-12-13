@@ -80,7 +80,6 @@ def md(text):
 
 
 def render_markdown(runs):
-    latest = runs[-1]
     out = ["# RAG tuning log", "",
            "Track one controlled change at a time against the same NIST dataset and judge.",
            "", "![RAG evaluation score comparison](charts/rag-scores.svg)", "",
@@ -99,12 +98,14 @@ def render_markdown(runs):
                 f"- Threshold: {run['threshold']:.2f}.",
                 "- Metric evaluations: " + str(sum(m["scored"] for m in run["metrics"].values())) +
                 "; errors: " + str(sum(m["errors"] for m in run["metrics"].values())) + "."]
+        if any(m["scored"] != m["applicable"] for m in run["metrics"].values()):
+            out.append("- Metric coverage: " + ", ".join(f"{key} {m['scored']}/{m['applicable']}" for key, m in run["metrics"].items()) + ".")
         if run.get("git_commit"):
-            out.append(f"- Capture commit: \`{run['git_commit']}\`.")
+            out.append(f"- Capture commit: `{run['git_commit']}`.")
         if run.get("dataset_sha256"):
-            out.append(f"- Dataset SHA-256: \`{run['dataset_sha256']}\`.")
+            out.append(f"- Dataset SHA-256: `{run['dataset_sha256']}`.")
         if run.get("judge"):
-            out.append(f"- Judge: \`{run['judge']['model']}\`.")
+            out.append(f"- Judge: `{run['judge']['model']}`.")
         if run.get("comparison_warning"):
             out.append("- Comparison caveat: " + run["comparison_warning"])
         out.append("")
@@ -116,11 +117,11 @@ def render_markdown(runs):
             "| V4 | Hybrid retrieval | Improve ranking and evidence coverage |",
             "| V5 | Agentic RAG | Measure whether adaptive retrieval helps |", "",
             "These are hypotheses, not measured improvements. Run the same evaluation after each change.",
-            "", "## Record a run", "", "From the repository root:", "", "\`\`\`bash",
+            "", "## Record a run", "", "From the repository root:", "", "```bash",
             './evaluation/run.sh capture v1', './evaluation/run.sh score v1',
             'python3 -m evaluation.record_run v1 --change "Neighbouring-chunk expansion" --notes "Observed results and decision."',
-            "\`\`\`", "",
-            "Commit \`evaluation/history.json\`, this log and the SVG together. Full captures and judge reports remain local and should be retained for later MLflow import. The initial console-only baseline can be enriched with its original report using \`--replace\`.", "",
+            "```", "",
+            "Commit `evaluation/history.json`, this log and the SVG together. Full captures and judge reports remain local and should be retained for later MLflow import. The initial console-only baseline can be enriched with its original report using `--replace`.", "",
             "Compare runs using the same dataset, judge configuration and metric version; preserve model digests and corpus/index fingerprints to explain changes. Do not select a production threshold from this small development dataset alone.", ""]
     return "\n".join(out)
 
@@ -139,8 +140,9 @@ def from_report(run_id, report_path, change, notes):
         metrics[key] = {field: m[field] for field in ("mean", "scored", "applicable", "errors")}
     if not metrics:
         raise ValueError("No metrics in report")
-    if any(m["errors"] or m["scored"] != m["applicable"] for m in metrics.values()):
-        raise ValueError("Incomplete scoring; inspect report before recording")
+    if any(m["errors"] for m in metrics.values()):
+        raise ValueError("Judge errors; inspect report before recording")
+    # Undefined metrics are allowed, but coverage must be visible and comparable.
     threshold = report["threshold"]
     if not 0 <= threshold <= 1:
         raise ValueError("Invalid threshold")
@@ -156,15 +158,16 @@ def comparison_warning(baseline, run):
                if k not in baseline or k not in run]
     changed = [k for k in ("dataset_sha256", "judge", "deepeval", "repeat", "threshold")
                if k in baseline and k in run and baseline[k] != run[k]]
-    counts_changed = any(baseline["metrics"].get(k, {}).get("applicable") !=
-                         run["metrics"].get(k, {}).get("applicable") for k, _ in METRICS)
+    counts_changed = any(baseline["metrics"].get(k, {}).get(field) !=
+                         run["metrics"].get(k, {}).get(field)
+                         for k, _ in METRICS for field in ("applicable", "scored"))
     warnings = []
     if missing:
         warnings.append("unverified baseline metadata: " + ", ".join(missing))
     if changed:
         warnings.append("changed evaluation settings: " + ", ".join(changed))
     if counts_changed:
-        warnings.append("different metric denominators")
+        warnings.append("different metric coverage or denominators")
     return "; ".join(warnings)
 
 
