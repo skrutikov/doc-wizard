@@ -26,9 +26,10 @@ def test_agent_can_search_then_select_grounded_passages():
             return agentic.Decision(action="search", query="missing concept", keep_ids=[1])
         return agentic.Decision(action="finish", query="", keep_ids=[1, 3])
 
-    def search(query):
+    def search(query, excluded):
+        assert excluded == {"first", "noise"}
         calls.append(query)
-        return [chunk("first"), chunk("new"), chunk("extra")]
+        return [chunk("first"), chunk("noise"), chunk("new"), chunk("extra")]
 
     result = asyncio.run(agentic.select_evidence("question", [chunk("first"), chunk("noise")], search, decide))
     assert calls == ["missing concept"]
@@ -39,6 +40,9 @@ def test_agent_can_search_then_select_grounded_passages():
     assert result.trace["status"] == "completed"
     assert prompts[1]["searches_remaining"] == 1
     assert [e["id"] for e in prompts[1]["evidence"]] == [1, 3, 4]
+    assert prompts[1]["previous_searches"] == [
+        {"query": "missing concept", "outcome": "new_evidence", "new_chunks": 2}]
+    assert result.trace["new_chunks"] == 2
 
 
 def test_empty_initial_retrieval_never_calls_agent():
@@ -54,7 +58,7 @@ def test_empty_initial_retrieval_never_calls_agent():
     agentic.Decision(action="finish", query="", keep_ids=[99]),
     agentic.Decision(action="finish", query="", keep_ids=[]),
     agentic.Decision(action="finish", query="", keep_ids=[1, 1]),
-    agentic.Decision(action="search", query="question", keep_ids=[1]),
+    agentic.Decision(action="search", query="", keep_ids=[1]),
 ])
 def test_invalid_decisions_fall_back_to_original(decision):
     async def decide(prompt):
@@ -71,19 +75,19 @@ def test_search_budget_is_bounded():
     async def decide(prompt):
         data = json.loads(prompt)
         return agentic.Decision(action="search", query=f"query {len(calls)}", keep_ids=[1])
-    def search(query):
+    def search(query, excluded):
         calls.append(query)
         return [chunk(f"new-{len(calls)}")]
     result = asyncio.run(agentic.select_evidence("question", [chunk("first")], search, decide))
     assert len(calls) == 2
     assert result.trace["decision_calls"] == 3
-    assert result.trace["status"] == "fallback"
+    assert result.trace["status"] == "budget_exhausted"
 
 
 def test_failed_search_does_not_invent_sources():
     async def decide(prompt):
         return agentic.Decision(action="search", query="more evidence", keep_ids=[1])
-    def search(query):
+    def search(query, excluded):
         raise RuntimeError("unavailable")
     result = asyncio.run(agentic.select_evidence("question", [chunk("first")], search, decide))
     assert result.trace["status"] == "fallback"
@@ -132,3 +136,72 @@ def test_real_pydantic_ai_request_uses_native_schema_not_function_tools():
 
     asyncio.run(run())
     assert len(requests) == 1
+
+
+def test_repeated_search_is_reported_without_discarding_initial_evidence():
+    calls = []
+    prompts = []
+
+    async def decide(prompt):
+        prompts.append(json.loads(prompt))
+        if len(prompts) == 1:
+            return agentic.Decision(action="search", query="broad query", keep_ids=[])
+        if len(prompts) == 2:
+            return agentic.Decision(action="search", query="Broad query!", keep_ids=[1])
+        return agentic.Decision(action="finish", query="", keep_ids=[1, 2, 3])
+
+    def search(query, excluded):
+        calls.append(query)
+        assert excluded == {"one", "two"}
+        return [chunk("one"), chunk("three")]
+
+    result = asyncio.run(agentic.select_evidence("question", [chunk("one"), chunk("two")], search, decide))
+    assert calls == ["broad query"]
+    assert result.trace["steps"][1]["outcome"] == "duplicate_query"
+    assert prompts[2]["previous_searches"][-1]["outcome"] == "duplicate_query"
+    assert [c["chunk_id"] for c in result.evidence] == ["one", "two", "three"]
+    assert result.trace["status"] == "completed"
+
+
+def test_empty_search_does_not_discard_initial_evidence():
+    async def decide(prompt):
+        data = json.loads(prompt)
+        if not data["previous_searches"]:
+            return agentic.Decision(action="search", query="new terms", keep_ids=[1])
+        return agentic.Decision(action="finish", query="", keep_ids=[1, 2])
+
+    result = asyncio.run(agentic.select_evidence("question", [chunk("one"), chunk("two")],
+                         lambda q, excluded: [chunk("two")], decide))
+    assert result.trace["new_chunks"] == 0
+    assert result.trace["steps"][0]["outcome"] == "no_new_evidence"
+    assert [c["chunk_id"] for c in result.evidence] == ["one", "two"]
+
+
+def test_repeated_original_question_stalls_without_embedding():
+    async def decide(prompt):
+        return agentic.Decision(action="search", query="QUESTION?", keep_ids=[])
+    def search(*args):
+        raise AssertionError("should not search")
+    result = asyncio.run(agentic.select_evidence("Question", [chunk("one")], search, decide))
+    assert result.trace["status"] == "stalled"
+    assert result.trace["decision_calls"] == 3
+    assert result.trace["search_calls"] == 0
+    assert result.trace["final_chunk_ids"] == ["one"]
+
+
+def test_additional_search_ranks_unseen_chunks(monkeypatch):
+    first, second, third = chunk("first"), chunk("second", 2), chunk("third", 3)
+    chunks = [first, second, third]
+    vectors = torch.tensor([[1., 0.], [.8, .6], [.6, .8]])
+    monkeypatch.setattr(rag, "initial_evidence", lambda h: ("question", chunks, vectors, [first]))
+    class Fake:
+        def embed(self, **kwargs):
+            return {"embeddings": [[1., 0.]]}
+    monkeypatch.setattr(rag, "ollama_client", Fake())
+    async def fake_plan(question, initial, search):
+        found = search("missing topic", frozenset({"first", "second"}))
+        assert [c["chunk_id"] for c in found] == ["third"]
+        return agentic.PlanResult([first, *found], {"status": "completed"})
+    monkeypatch.setattr(agentic, "plan_evidence", fake_plan)
+    result = asyncio.run(rag.build_agent_messages(["User: question"]))
+    assert [s["chunk_id"] for s in result.sources] == ["first", "third"]

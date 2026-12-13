@@ -87,3 +87,7 @@ python3 -m evaluation.record_run v5 --change "Agentic evidence planning with Pyd
 ```
 
 Inspect `agent_trace` for actual decisions, searches, selected sources, fallback rate and planning latency. The trace is local and includes search queries. The capture records the Pydantic AI version and planner source checksum. A fallback is not evidence that agentic retrieval succeeded: compare status, actual context and answers alongside judge scores. The agent has no reference answers or evaluation anchors in its prompt. The 12-question suite is a development benchmark, not an independent holdout. Measure on GPU first, then CPU before enabling in production.
+
+### V5 smoke-test refinement
+
+The first live smoke trace repeated a broad query and rediscovered old passages. Search history is now passed to the planner, seen chunk IDs are excluded before ranking, and repeated/fruitless queries cannot erase the current evidence. `new_chunks` counts distinct newly retrieved passages, not merely returned passages. `completed`, `stalled`, `budget_exhausted`, `fallback` and `skipped` are distinct outcomes. Use a fresh run ID `v5-smoke2` for the next smoke capture; retain the earlier report. The initial V3 retrieval, final generator, model digests and maximum final context remain unchanged.

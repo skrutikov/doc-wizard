@@ -396,9 +396,16 @@ async def build_agent_messages(chat_history: list[str]) -> PreparedPrompt:
     from src.agentic import plan_evidence
     resolved, chunks, embeddings, relevant = await run_in_threadpool(initial_evidence, chat_history)
 
-    def search(query):
-        return retrieve_chunks(["User: " + query], chunks, embeddings,
-                               resolved_question=query)
+    def search(query, excluded_ids):
+        # Search unseen chunks directly. Filtering only after top-k would
+        # waste the request on the original evidence. No neighbour expansion
+        # on this filtered list: adjacency must not be inferred after filtering.
+        indices = [i for i, c in enumerate(chunks) if c["chunk_id"] not in excluded_ids]
+        if not indices:
+            return []
+        return retrieve_chunks(["User: " + query], [chunks[i] for i in indices],
+                               embeddings[indices], resolved_question=query,
+                               top_k=3, neighbor_window=0)
 
     result = await plan_evidence(resolved, relevant, search)
     # The planner can select only existing records. Reissue citation labels in
