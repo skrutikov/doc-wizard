@@ -12,6 +12,7 @@ Track one controlled change at a time against the same NIST dataset and judge.
 | v1 | Neighbouring-chunk expansion | 0.7533 | 0.9000 | 0.9000 | 0.8472 | 0.9000 | 0.7300 |
 | v2 | Improved generation prompt | 0.7700 | 0.9000 | 0.9458 | 0.8472 | 0.9000 | 0.7500 |
 | v3 | Shared follow-up resolution | 0.9633 | 0.9000 | 0.9207 | 0.8472 | 1.0000 | 0.7700 |
+| v4 | Hybrid retrieval: BM25 + reciprocal rank fusion | 1.0000 | 0.9000 | 0.7700 | 0.7867 | 0.9000 | 0.7600 |
 
 Scores are mean judge scores, not percentages of correct answers. The chart shows at most the latest five runs; the table retains every run.
 
@@ -68,6 +69,20 @@ Resolved question used for retrieval and generation.
 - Threshold: 0.70.
 - Metric evaluations: 52; errors: 0.
 - Capture commit: `874a3c6b8355267955acdb6d11f92f6fa7dd332a`.
+- Dataset SHA-256: `34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544`.
+- Judge: `qwen2.5:7b`.
+- Neighbour window: 1; context chunk cap: 6.
+
+### v4 — 2026-12-13
+
+Hybrid retrieval: BM25 + reciprocal rank fusion
+
+Cosine-gated seeds; same context budget and models.
+
+- Provenance: report.
+- Threshold: 0.70.
+- Metric evaluations: 52; errors: 0.
+- Capture commit: `a961fa048105c0693a694a0ab215d67d8320d9d1`.
 - Dataset SHA-256: `34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544`.
 - Judge: `qwen2.5:7b`.
 - Neighbour window: 1; context chunk cap: 6.
