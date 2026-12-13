@@ -18,11 +18,14 @@ Scores are mean judge scores, not percentages of correct answers. The chart show
 
 Initial advanced RAG implementation
 
-First full local evaluation; 12 cases, 52 metric evaluations, no errors. Contextual recall and answer correctness are the main targets for improvement. Aggregate values transcribed from the console output; import the original report to attach exact run provenance.
+First complete evaluation run.
 
-- Provenance: console-summary.
+- Provenance: report.
 - Threshold: 0.70.
 - Metric evaluations: 52; errors: 0.
+- Capture commit: `e602a70eaf969604143c1674ab6b3bb15ef99b26`.
+- Dataset SHA-256: `34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544`.
+- Judge: `qwen2.5:7b`.
 
 ## Planned experiments
 

@@ -3,8 +3,9 @@
     "id": "baseline",
     "date": "2026-12-13",
     "change": "Initial advanced RAG implementation",
-    "notes": "First full local evaluation; 12 cases, 52 metric evaluations, no errors. Contextual recall and answer correctness are the main targets for improvement. Aggregate values transcribed from the console output; import the original report to attach exact run provenance.",
-    "provenance": "console-summary",
+    "notes": "First complete evaluation run.",
+    "provenance": "report",
+    "report_sha256": "eef7918f12947767c5c20d140257a3028108bc5cb5bf4a0ea9c6d01360faa306",
     "threshold": 0.7,
     "metrics": {
       "answer_relevancy": {
@@ -43,6 +44,27 @@
         "applicable": 10,
         "errors": 0
       }
-    }
+    },
+    "git_commit": "e602a70eaf969604143c1674ab6b3bb15ef99b26",
+    "dataset_sha256": "34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544",
+    "index_sha256": "1e439ea5fb393dd7926c926c8288ce3814e1c4007b7461669128d2eaf46df148",
+    "corpus_id": "209fb1cf3c398215e687de4f18f26ae3c8f2c597cc1724daccebd7a78318ea84",
+    "chunk_version": "page-1000-overlap120-v1",
+    "models": {
+      "gemma3:4b": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "embeddinggemma": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1"
+    },
+    "judge": {
+      "model": "qwen2.5:7b",
+      "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+      "temperature": 0,
+      "num_ctx": 8192
+    },
+    "deepeval": "4.3.7",
+    "top_k": 3,
+    "min_similarity": 0.3,
+    "repeat": 1,
+    "rag_source_sha256": "60017b8951717d74c87b3337e8e2a6303ccbfb6746822108e857d7c073a314c0",
+    "captured_at": "2026-12-13T19:02:46.380901+00:00"
   }
 ]
