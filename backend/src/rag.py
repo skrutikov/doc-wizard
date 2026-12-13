@@ -1,9 +1,12 @@
 """Page-aware retrieval, query rewriting and grounded answer generation."""
 import json
 import logging
+import math
 import os
 import re
 import time
+import unicodedata
+from collections import Counter, defaultdict
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from functools import lru_cache
@@ -31,6 +34,11 @@ ollama_client = ollama.Client(host=OLLAMA_API_SERVER_URL)
 async_ollama_client = ollama.AsyncClient(host=OLLAMA_API_SERVER_URL)
 LOG_QUERIES = os.getenv("RAG_LOG_QUERIES", "false").lower() == "true"
 NO_EVIDENCE = "I couldn't find relevant information in the indexed documents."
+RETRIEVAL_STRATEGY = "dense-gated-bm25-rrf-v1"
+CANDIDATE_DEPTH = 20
+RRF_K = 60
+BM25_K1 = 1.5
+BM25_B = 0.75
 
 
 class RAGServiceError(RuntimeError):
@@ -173,6 +181,84 @@ def expand_neighbors(
     return selected
 
 
+# Small, dependency-free lexical index for the existing immutable chunk collection.
+# Keep acronyms and identifiers; remove common function words, not domain terms.
+STOPWORDS = frozenset("""
+a an and are as at be been being both by can could did do does for from had has
+have how i in is it its may me might of on or our should so than that the their
+them then there these they this those to us was we were what when where which who
+why will with would you your
+aber als am an auf aus bei das dass dem den der des die ein eine einer eines er
+es für hat haben im in ist mit nach nicht oder sie sind und von vor war was welche
+wenn wer wie wir wo zu zum zur
+""".split())
+
+
+def lexical_tokens(text: str) -> list[str]:
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    return [word for word in re.findall(r"[^\W_]+", normalized)
+            if word not in STOPWORDS]
+
+
+@dataclass
+class LexicalIndex:
+    lengths: tuple[int, ...]
+    average_length: float
+    postings: dict[str, list[tuple[int, int]]]
+
+
+@lru_cache(maxsize=1)
+def lexical_index(texts: tuple[str, ...]) -> LexicalIndex:
+    postings = defaultdict(list)
+    lengths = []
+    for index, text in enumerate(texts):
+        counts = Counter(lexical_tokens(text))
+        lengths.append(sum(counts.values()))
+        for term, frequency in counts.items():
+            postings[term].append((index, frequency))
+    return LexicalIndex(tuple(lengths), sum(lengths) / max(1, len(lengths)) or 1.0,
+                        dict(postings))
+
+
+def bm25_scores(query: str, index: LexicalIndex) -> list[float]:
+    n = len(index.lengths)
+    scores = [0.0] * n
+    for term in sorted(set(lexical_tokens(query))):
+        postings = index.postings.get(term, [])
+        if not postings:
+            continue
+        idf = math.log1p((n - len(postings) + 0.5) / (len(postings) + 0.5))
+        for i, frequency in postings:
+            norm = BM25_K1 * (1 - BM25_B + BM25_B * index.lengths[i] / index.average_length)
+            scores[i] += idf * frequency * (BM25_K1 + 1) / (frequency + norm)
+    return scores
+
+
+def hybrid_rank(chunks: list[dict], cosine: list[float], query: str,
+                top_k: int, min_similarity: float) -> tuple[list[int], list[float], dict[int, float]]:
+    """Fuse dense and lexical ranks, with the original cosine floor for every seed.
+
+    BM25 uses the resolved standalone question. Rank only eligible chunks, so a
+    lexical match alone cannot defeat the existing no-evidence guard. The two
+    candidate lists can contain different chunks. RRF combines ranks rather
+    than adding incomparable raw BM25 and cosine scores.
+    """
+    eligible = [i for i, score in enumerate(cosine) if score >= min_similarity]
+    if not eligible or top_k <= 0:
+        return [], [0.0] * len(chunks), {}
+    lexical = bm25_scores(query, lexical_index(tuple(c["text"] for c in chunks)))
+    depth = max(CANDIDATE_DEPTH, top_k)
+    dense_rank = sorted(eligible, key=lambda i: (-cosine[i], i))[:depth]
+    lexical_rank = sorted((i for i in eligible if lexical[i] > 0),
+                          key=lambda i: (-lexical[i], -cosine[i], i))[:depth]
+    fused: dict[int, float] = {}
+    for ranking in (dense_rank, lexical_rank):
+        for rank, i in enumerate(ranking, 1):
+            fused[i] = fused.get(i, 0.0) + 1.0 / (RRF_K + rank)
+    ranked = sorted(fused, key=lambda i: (-fused[i], -cosine[i], i))
+    return ranked[:top_k], lexical, fused
+
+
 def retrieve_chunks(
     chat_history: list[str],
     chunks: list[dict],
@@ -184,7 +270,7 @@ def retrieve_chunks(
     *,
     resolved_question: str | None = None,
 ) -> list[dict]:
-    """Rank vector hits, then expand their context without changing seed selection."""
+    """Fuse dense and lexical ranks, then expand neighbouring context."""
     if not chunks or embeddings.numel() == 0:
         return []
     started = time.monotonic()
@@ -206,24 +292,28 @@ def retrieve_chunks(
             raise ValueError("Invalid query embedding; verify embedding model")
         score_rows.append(torch.nn.functional.cosine_similarity(vector_tensor, embeddings, dim=1))
     scores = torch.stack(score_rows).max(dim=0).values
-    values, indices = torch.topk(scores, k=min(top_k, len(chunks)))
-    anchors = []
-    diagnostic = []
-    for score, index in zip(values.tolist(), indices.tolist()):
-        chunk = chunks[index]
-        accepted = score >= min_similarity
-        diagnostic.append({"chunk_id": chunk["chunk_id"], "score": round(score, 4), "accepted": accepted})
-        if accepted:
-            anchors.append(index)
+    cosine = scores.tolist()
+    anchors, lexical, fused = hybrid_rank(chunks, cosine, rewritten, top_k, min_similarity)
+    # Keep visibility into the dense candidates, including threshold rejections.
+    diagnostic = [{"chunk_id": chunks[i]["chunk_id"], "score": round(cosine[i], 4),
+                   "accepted": cosine[i] >= min_similarity, "selected": i in anchors}
+                  for i in sorted(range(len(chunks)), key=lambda i: (-cosine[i], i))[:top_k]]
+    hybrid_diagnostic = [{"chunk_id": chunks[i]["chunk_id"],
+                          "score": round(cosine[i], 4), "bm25_score": round(lexical[i], 4),
+                          "fusion_score": round(fused[i], 6)}
+                         for i in anchors]
     selected = expand_neighbors(chunks, anchors, neighbor_window, max_context_chunks)
     anchor_set = set(anchors)
     result = [{**chunks[index], "citation": f"S{rank}",
-               "score": round(float(scores[index]), 4),
+               "score": round(cosine[index], 4),
+               "bm25_score": round(lexical[index], 4),
+               "fusion_score": round(fused[index], 6) if index in fused else None,
                "retrieval_role": "match" if index in anchor_set else "neighbor"}
               for rank, index in enumerate(selected, 1)]
-    logger.info("retrieval trace=%s rewrite=%s threshold=%.2f elapsed_ms=%.1f candidates=%s context=%s",
-                trace, len(queries) > 1, min_similarity, (time.monotonic() - started) * 1000,
+    logger.info("retrieval trace=%s strategy=%s rewrite=%s threshold=%.2f elapsed_ms=%.1f candidates=%s hybrid=%s context=%s",
+                trace, RETRIEVAL_STRATEGY, len(queries) > 1, min_similarity, (time.monotonic() - started) * 1000,
                 json.dumps(diagnostic, separators=(",", ":")),
+                json.dumps(hybrid_diagnostic, separators=(",", ":")),
                 json.dumps([{"chunk_id": c["chunk_id"], "score": c["score"],
                              "role": c["retrieval_role"]} for c in result], separators=(",", ":")))
     return result
@@ -269,7 +359,8 @@ def build_messages(chat_history: list[str]) -> PreparedPrompt:
         + "\n\nAnswer the latest question using the evidence and its citation labels."
     )
     sources = [{k: c.get(k) for k in (
-        "citation", "chunk_id", "document_id", "title", "year", "page", "url", "score", "retrieval_role"
+        "citation", "chunk_id", "document_id", "title", "year", "page", "url", "score", "retrieval_role",
+        "bm25_score", "fusion_score"
     )} for c in relevant]
     return PreparedPrompt([
         {"role": "system", "content": SYSTEM_PROMPT},

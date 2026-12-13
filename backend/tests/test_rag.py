@@ -208,3 +208,49 @@ def test_malformed_rewrite_falls_back_to_original(monkeypatch, reply):
     monkeypatch.setattr(rag, "ollama_client", Fake())
     assert rag.rewrite_query(["User: Compare options.", "Assistant: A and B.",
                               "User: What about the latter?"]) == "What about the latter?"
+
+
+def test_bm25_preserves_acronyms_and_discriminative_terms():
+    idx = rag.lexical_index(("cloud resources and storage", "SaaS cloud service",
+                             "cloud computing service"))
+    scores = rag.bm25_scores("What is SaaS?", idx)
+    assert scores[1] > 0
+    assert scores[0] == scores[2] == 0
+    assert rag.lexical_tokens("What is RTO/RPO?") == ["rto", "rpo"]
+
+
+def test_hybrid_promotes_lexical_match_outside_dense_top_k(monkeypatch):
+    monkeypatch.setattr(rag, "ollama_client", FakeOllama())
+    chunks = [chunk("generic"), chunk("other"), chunk("SaaS consumer control")]
+    result = rag.retrieve_chunks(["User: SaaS control"], chunks,
+        torch.tensor([[1., 0.], [0.8, 0.6], [0.6, 0.8]]),
+        top_k=1, neighbor_window=0)
+    assert result[0]["chunk_id"] == "SaaS consumer control"
+    assert result[0]["score"] == pytest.approx(0.6)
+    assert result[0]["bm25_score"] > 0
+    assert result[0]["fusion_score"] > 0
+
+
+def test_lexical_match_cannot_bypass_cosine_threshold(monkeypatch):
+    monkeypatch.setattr(rag, "ollama_client", FakeOllama())
+    chunks = [chunk("football world cup"), chunk("world cup winner")]
+    assert rag.retrieve_chunks(["User: football world cup"], chunks,
+        torch.tensor([[0., 1.], [0.1, 0.995]]), neighbor_window=0) == []
+
+
+def test_hybrid_falls_back_to_dense_ranking_without_lexical_hits():
+    chunks = [chunk("one"), chunk("two"), chunk("three")]
+    rank, lexical, fused = rag.hybrid_rank(chunks, [0.5, 0.8, 0.6],
+                                          "unmatched", 2, 0.3)
+    assert rank == [1, 2]
+    assert lexical == [0., 0., 0.]
+    assert fused[1] > fused[2]
+
+
+def test_bm25_uses_resolved_question(monkeypatch):
+    monkeypatch.setattr(rag, "ollama_client", FakeOllama())
+    chunks = [chunk("latter"), chunk("SaaS")]
+    result = rag.retrieve_chunks(["User: What about the latter?"], chunks,
+        torch.tensor([[1., 0.], [0.8, 0.6]]), resolved_question="What about SaaS?",
+        top_k=1, neighbor_window=0)
+    assert result[0]["chunk_id"] == "SaaS"

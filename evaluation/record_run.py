@@ -22,7 +22,7 @@ METRICS = (
 PROVENANCE_KEYS = (
     "git_commit", "dataset_sha256", "index_sha256", "corpus_id", "chunk_version",
     "models", "judge", "deepeval", "top_k", "min_similarity", "repeat",
-    "neighbor_window", "max_context_chunks",
+    "neighbor_window", "max_context_chunks", "retrieval_strategy", "hybrid_parameters",
     "rag_source_sha256", "captured_at",
 )
 

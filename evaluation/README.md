@@ -53,3 +53,13 @@ Captures include the actual final expanded context and retrieval roles, as well 
 ## V3: shared follow-up resolution
 
 Capture includes `actual_resolved_question` from the exact generation path, independently of the dataset's reference `resolved_question`. The dataset reference is never passed into RAG. Inspect both fields for the follow-up cases, along with answer, evidence and citation checks. The public API and SSE envelope are unchanged. Run the same full suite with a new run ID `v3`; retain previous reports for later rescoring.
+
+## V4: hybrid retrieval
+
+Use the existing index and the same dataset and judge. Capture records the strategy, BM25/RRF parameters and selected source scores. Compare per-case evidence, refusals, correctness and latency with V3. No new model downloads or reindexing are required.
+
+```bash
+./evaluation/run.sh capture v4
+./evaluation/run.sh score v4
+python3 -m evaluation.record_run v4 --change "Hybrid retrieval: BM25 + reciprocal rank fusion" --notes "Cosine-gated seeds; same context budget and models."
+```
