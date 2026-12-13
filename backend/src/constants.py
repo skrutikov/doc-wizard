@@ -8,6 +8,9 @@ CHAT_MODEL = os.getenv("CHAT_MODEL", "gemma3:4b")
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "embeddinggemma")
 MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.30"))
 TOP_K = int(os.getenv("TOP_K", "3"))
+# V1: retain up to three vector hits and add their immediate neighbours.
+NEIGHBOR_WINDOW = 1
+MAX_CONTEXT_CHUNKS = 6
 
 # Keep these paths identical for indexing and inference. In Docker the
 # two containers share a volume; local development defaults to backend/.

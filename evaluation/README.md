@@ -37,3 +37,15 @@ Repeat captures with `--repeat 3` if desired. Set `--judge MODEL_TAG` on score t
 Scores use an initial exploratory 0.7 threshold, not a production quality gate. For an answerable question with no retrieval, recall is zero and faithfulness/precision are skipped. Unanswerable cases use refusal correctness rather than inapplicable RAG metrics. Metric errors are distinct from low scores and excluded from means, with counts shown. Latencies are measured in the RAG process, not through HTTP/Nginx, and include model loading; compare warm/cold runs carefully.
 
 Ordinary CI validates reference anchors, capture, score/report logic and judge dependency compatibility without running LLMs. Live evaluation is manual to avoid long CI runs and cloud costs.
+
+## V1: neighbouring-chunk expansion
+
+Use the existing index and the same model digests and judge as the baseline. Run:
+
+```bash
+./evaluation/run.sh capture v1
+./evaluation/run.sh score v1
+python3 -m evaluation.record_run v1 --change "Neighbouring-chunk expansion" --notes "Compare recall, correctness, precision and latency against baseline."
+```
+
+Captures include the actual final expanded context and retrieval roles, as well as the window size and context cap. A neighbouring chunk may score below the seed similarity threshold; it was included for continuity, not because it independently passed the threshold. Compare the original index hash and model digests; different inputs confound the experiment.

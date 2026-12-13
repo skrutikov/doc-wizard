@@ -19,6 +19,8 @@ from src.constants import (
     EMBEDDING_MODEL,
     INDEX_FILE_PATH,
     MIN_SIMILARITY,
+    NEIGHBOR_WINDOW,
+    MAX_CONTEXT_CHUNKS,
     OLLAMA_API_SERVER_URL,
     TOP_K,
 )
@@ -115,14 +117,61 @@ def rewrite_query(chat_history: list[str]) -> str:
         return latest
 
 
+def expand_neighbors(
+    chunks: list[dict],
+    anchors: list[int],
+    window: int = NEIGHBOR_WINDOW,
+    max_context_chunks: int = MAX_CONTEXT_CHUNKS,
+) -> list[int]:
+    """Keep vector hits first, then add nearby passages from the same PDF.
+
+    The index preserves extraction order (page, then chunk within the page).
+    Never cross a document/version boundary or skip an unindexed PDF page.
+    Prefer same-page neighbours and forward continuation when equally close.
+    """
+    if window < 0 or max_context_chunks < 1:
+        raise ValueError("Invalid neighbour expansion limits")
+    selected = list(dict.fromkeys(anchors))
+    seen = set(selected)
+    # A configured context cap must not silently discard accepted vector hits.
+    limit = max(max_context_chunks, len(selected))
+    for distance in range(1, window + 1):
+        for anchor in anchors:
+            origin = chunks[anchor]
+            candidates = []
+            for direction in (1, -1):
+                index = anchor + distance * direction
+                if not 0 <= index < len(chunks):
+                    continue
+                # Check every step, not just the destination, if window > 1.
+                chain = [chunks[anchor + step * direction] for step in range(distance + 1)]
+                if any(c["document_id"] != origin["document_id"] or
+                       c["sha256"] != origin["sha256"] for c in chain):
+                    continue
+                if any(not 0 <= (right["page"] - left["page"]) * direction <= 1
+                       for left, right in zip(chain, chain[1:])):
+                    continue
+                candidates.append(index)
+            candidates.sort(key=lambda i: (chunks[i]["page"] != origin["page"], i < anchor))
+            for index in candidates:
+                if index not in seen and len(selected) < limit:
+                    selected.append(index)
+                    seen.add(index)
+            if len(selected) >= limit:
+                return selected
+    return selected
+
+
 def retrieve_chunks(
     chat_history: list[str],
     chunks: list[dict],
     embeddings: torch.Tensor,
     top_k: int = TOP_K,
     min_similarity: float = MIN_SIMILARITY,
+    neighbor_window: int = NEIGHBOR_WINDOW,
+    max_context_chunks: int = MAX_CONTEXT_CHUNKS,
 ) -> list[dict]:
-    """Rank by maximum cosine similarity across original and rewritten query."""
+    """Rank vector hits, then expand their context without changing seed selection."""
     if not chunks or embeddings.numel() == 0:
         return []
     started = time.monotonic()
@@ -145,17 +194,25 @@ def retrieve_chunks(
         score_rows.append(torch.nn.functional.cosine_similarity(vector_tensor, embeddings, dim=1))
     scores = torch.stack(score_rows).max(dim=0).values
     values, indices = torch.topk(scores, k=min(top_k, len(chunks)))
-    result = []
+    anchors = []
     diagnostic = []
     for score, index in zip(values.tolist(), indices.tolist()):
         chunk = chunks[index]
         accepted = score >= min_similarity
         diagnostic.append({"chunk_id": chunk["chunk_id"], "score": round(score, 4), "accepted": accepted})
         if accepted:
-            result.append({**chunk, "citation": f"S{len(result) + 1}", "score": round(score, 4)})
-    logger.info("retrieval trace=%s rewrite=%s threshold=%.2f elapsed_ms=%.1f candidates=%s",
+            anchors.append(index)
+    selected = expand_neighbors(chunks, anchors, neighbor_window, max_context_chunks)
+    anchor_set = set(anchors)
+    result = [{**chunks[index], "citation": f"S{rank}",
+               "score": round(float(scores[index]), 4),
+               "retrieval_role": "match" if index in anchor_set else "neighbor"}
+              for rank, index in enumerate(selected, 1)]
+    logger.info("retrieval trace=%s rewrite=%s threshold=%.2f elapsed_ms=%.1f candidates=%s context=%s",
                 trace, len(queries) > 1, min_similarity, (time.monotonic() - started) * 1000,
-                json.dumps(diagnostic, separators=(",", ":")))
+                json.dumps(diagnostic, separators=(",", ":")),
+                json.dumps([{"chunk_id": c["chunk_id"], "score": c["score"],
+                             "role": c["retrieval_role"]} for c in result], separators=(",", ":")))
     return result
 
 
@@ -183,7 +240,7 @@ def build_messages(chat_history: list[str]) -> PreparedPrompt:
         + "\n\nAnswer the latest question using the evidence and its citation labels."
     )
     sources = [{k: c.get(k) for k in (
-        "citation", "chunk_id", "document_id", "title", "year", "page", "url", "score"
+        "citation", "chunk_id", "document_id", "title", "year", "page", "url", "score", "retrieval_role"
     )} for c in relevant]
     return PreparedPrompt([
         {"role": "system", "content": SYSTEM_PROMPT},

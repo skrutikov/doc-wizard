@@ -17,7 +17,7 @@ class FakeOllama:
 
 def test_similarity_threshold(monkeypatch):
     monkeypatch.setattr(rag, "ollama_client", FakeOllama())
-    result = rag.retrieve_chunks(["User: test"], [chunk("relevant"), chunk("irrelevant")], torch.tensor([[1.0,0.0],[0.0,1.0]]), top_k=2, min_similarity=0.2)
+    result = rag.retrieve_chunks(["User: test"], [chunk("relevant"), chunk("irrelevant")], torch.tensor([[1.0,0.0],[0.0,1.0]]), top_k=2, min_similarity=0.2, neighbor_window=0)
     assert len(result) == 1
     assert result[0]["text"] == "relevant"
     assert result[0]["score"] == 1.0
@@ -109,3 +109,55 @@ def test_ollama_stream_requires_completion(monkeypatch, final_record, expected_e
     else:
         assert asyncio.run(collect()) == ["Hello ", "world", rag.RetrievedSources(sources)]
     assert closed == [True]
+
+
+def test_neighbor_expansion_preserves_rank_and_uses_actual_scores(monkeypatch):
+    monkeypatch.setattr(rag, "ollama_client", FakeOllama())
+    chunks = [chunk("previous", 5), chunk("hit", 6), chunk("continuation", 6),
+              chunk("another-hit", 7), chunk("another-continuation", 7)]
+    vectors = torch.tensor([[0., 1.], [1., 0.], [0.1, 0.995], [0.8, 0.6], [0., 1.]])
+    result = rag.retrieve_chunks(["User: test"], chunks, vectors, top_k=2,
+                                 min_similarity=0.3, max_context_chunks=4)
+    assert [r["chunk_id"] for r in result] == ["hit", "another-hit", "continuation", "previous"]
+    assert [r["retrieval_role"] for r in result] == ["match", "match", "neighbor", "neighbor"]
+    assert [r["citation"] for r in result] == ["S1", "S2", "S3", "S4"]
+    assert result[2]["score"] == pytest.approx(0.1, abs=0.0001)
+    assert result[3]["score"] == 0.0
+
+
+def test_neighbor_expansion_never_crosses_document_or_version_boundary():
+    chunks = [
+        {**chunk("other-doc", 1), "document_id": "different"},
+        chunk("anchor", 1),
+        {**chunk("other-version", 2), "sha256": "b"*64},
+        chunk("same-doc-but-not-adjacent", 3),
+    ]
+    assert rag.expand_neighbors(chunks, [1], window=2) == [1]
+
+
+def test_neighbor_expansion_never_jumps_a_missing_page():
+    assert rag.expand_neighbors([chunk("anchor", 1), chunk("distant", 3)], [0]) == [0]
+
+
+def test_neighbor_expansion_deduplicates_and_keeps_all_seeds():
+    chunks = [chunk(str(i)) for i in range(7)]
+    assert rag.expand_neighbors(chunks, [2, 4], max_context_chunks=5) == [2, 4, 3, 1, 5]
+    assert rag.expand_neighbors(chunks, [2, 4], max_context_chunks=1) == [2, 4]
+    assert rag.expand_neighbors(chunks, [2, 4], window=0) == [2, 4]
+
+
+def test_no_accepted_seed_means_no_expansion(monkeypatch):
+    monkeypatch.setattr(rag, "ollama_client", FakeOllama())
+    assert rag.retrieve_chunks(["User: out of scope"], [chunk("one"), chunk("two")],
+                               torch.tensor([[0., 1.], [0., 1.]])) == []
+
+
+def test_expanded_prompt_matches_citation_records(monkeypatch):
+    chunks = [chunk("answer start", 6), chunk("answer continuation", 6)]
+    monkeypatch.setattr(rag, "load_index", lambda: (chunks, torch.tensor([[1., 0.], [0., 1.]])))
+    monkeypatch.setattr(rag, "ollama_client", FakeOllama())
+    prompt = rag.build_messages(["User: question"])
+    assert "[S1] Document (PDF page 6)\nanswer start" in prompt.messages[1]["content"]
+    assert "[S2] Document (PDF page 6)\nanswer continuation" in prompt.messages[1]["content"]
+    assert [s["retrieval_role"] for s in prompt.sources] == ["match", "neighbor"]
+    assert prompt.sources[1]["score"] == 0.0

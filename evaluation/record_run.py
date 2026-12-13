@@ -22,6 +22,7 @@ METRICS = (
 PROVENANCE_KEYS = (
     "git_commit", "dataset_sha256", "index_sha256", "corpus_id", "chunk_version",
     "models", "judge", "deepeval", "top_k", "min_similarity", "repeat",
+    "neighbor_window", "max_context_chunks",
     "rag_source_sha256", "captured_at",
 )
 
@@ -106,6 +107,8 @@ def render_markdown(runs):
             out.append(f"- Dataset SHA-256: `{run['dataset_sha256']}`.")
         if run.get("judge"):
             out.append(f"- Judge: `{run['judge']['model']}`.")
+        if "neighbor_window" in run:
+            out.append(f"- Neighbour window: {run['neighbor_window']}; context chunk cap: {run['max_context_chunks']}.")
         if run.get("comparison_warning"):
             out.append("- Comparison caveat: " + run["comparison_warning"])
         out.append("")
@@ -156,7 +159,7 @@ def from_report(run_id, report_path, change, notes):
 def comparison_warning(baseline, run):
     missing = [k for k in ("dataset_sha256", "judge", "deepeval", "repeat")
                if k not in baseline or k not in run]
-    changed = [k for k in ("dataset_sha256", "judge", "deepeval", "repeat", "threshold")
+    changed = [k for k in ("dataset_sha256", "judge", "deepeval", "repeat", "threshold", "index_sha256", "models", "top_k", "min_similarity")
                if k in baseline and k in run and baseline[k] != run[k]]
     counts_changed = any(baseline["metrics"].get(k, {}).get(field) !=
                          run["metrics"].get(k, {}).get(field)

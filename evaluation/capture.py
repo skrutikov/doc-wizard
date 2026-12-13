@@ -120,6 +120,8 @@ async def run(args):
             "models": model_digests, "ollama_client": version("ollama"),
             "rag_source_sha256": hashlib.sha256(Path(rag.__file__).read_bytes()).hexdigest(),
             "top_k": constants.TOP_K, "min_similarity": constants.MIN_SIMILARITY,
+            "neighbor_window": getattr(constants, "NEIGHBOR_WINDOW", 0),
+            "max_context_chunks": getattr(constants, "MAX_CONTEXT_CHUNKS", constants.TOP_K),
             "repeat": args.repeat, "cases": rows}
 
 

@@ -42,3 +42,9 @@ docker compose logs -f backend
 The retrieval log contains a trace ID, rewrite decision, elapsed time, similarity threshold, candidate chunk IDs, cosine similarities and accepted/rejected status. The latest question is always searched; likely follow-ups also use a rewritten query. Candidate scores are merged by maximum cosine similarity. Raw query text is not logged by default; set `RAG_LOG_QUERIES=true` in the backend environment only for controlled debugging.
 
 Source records reference one-based PDF page numbers and include cosine scores, not calibrated confidence values. Citation labels in generated text are model outputs; the source list is built from actual retrieved metadata, not generated URLs.
+
+## Neighbouring-chunk expansion (V1)
+
+The original top three cosine matches must still pass the 0.30 threshold. Keep those matches first, then add immediate preceding/following passages from the same document and PDF checksum, preferring same-page continuation. Deduplicate and cap the default context at six chunks (at most three additional passages with the default top-k). Never expand an empty retrieval or cross a missing PDF page. No re-embedding is required. Each source retains its own cosine score, even below the threshold for an expanded neighbour, and is tagged `retrieval_role: match` or `neighbor`. The retrieval log distinguishes threshold candidates from the final context.
+
+This is an experimental context expansion, not a relevance guarantee: extra text may improve recall or introduce distractors, increase prompt latency, or exceed the model's context capacity with long chat histories. The generation prompt, query rewriting, similarity threshold and model settings are unchanged for V1.
