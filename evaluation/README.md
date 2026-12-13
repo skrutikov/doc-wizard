@@ -49,3 +49,7 @@ python3 -m evaluation.record_run v1 --change "Neighbouring-chunk expansion" --no
 ```
 
 Captures include the actual final expanded context and retrieval roles, as well as the window size and context cap. A neighbouring chunk may score below the seed similarity threshold; it was included for continuity, not because it independently passed the threshold. Compare the original index hash and model digests; different inputs confound the experiment.
+
+## V3: shared follow-up resolution
+
+Capture includes `actual_resolved_question` from the exact generation path, independently of the dataset's reference `resolved_question`. The dataset reference is never passed into RAG. Inspect both fields for the follow-up cases, along with answer, evidence and citation checks. The public API and SSE envelope are unchanged. Run the same full suite with a new run ID `v3`; retain previous reports for later rescoring.

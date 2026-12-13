@@ -52,11 +52,13 @@ async def capture_case(case, rag, by_id):
     first = None
     parts = []
     sources = None
+    resolved = None
     async for event in rag.stream_response(history):
         if isinstance(event, rag.RetrievedSources):
             if sources is not None:
                 raise RuntimeError("Multiple source records")
             sources = event.sources
+            resolved = event.resolved_question
         else:
             if first is None and event:
                 first = time.perf_counter()
@@ -76,6 +78,7 @@ async def capture_case(case, rag, by_id):
         context.append(f"[{source['citation']}] {chunk['title']} (PDF page {chunk['page']})\n{chunk['text']}")
     return {"case": case, "actual_output": answer, "sources": sources,
             "retrieval_context": context, "checks": checks(case, answer, sources),
+            "actual_resolved_question": resolved,
             "first_text_ms": round((first - started) * 1000, 1),
             "total_ms": round(elapsed * 1000, 1)}
 

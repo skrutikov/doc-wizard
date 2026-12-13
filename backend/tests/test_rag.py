@@ -161,3 +161,50 @@ def test_expanded_prompt_matches_citation_records(monkeypatch):
     assert "[S2] Document (PDF page 6)\nanswer continuation" in prompt.messages[1]["content"]
     assert [s["retrieval_role"] for s in prompt.sources] == ["match", "neighbor"]
     assert prompt.sources[1]["score"] == 0.0
+
+
+def test_resolved_question_shared_by_retrieval_and_generation(monkeypatch):
+    queries = []
+    calls = []
+    history = ["User: Compare apples, pears and oranges.",
+               "Assistant: Apples, pears and oranges are fruit.",
+               "User: What about the latter?"]
+
+    class Fake:
+        def chat(self, **kwargs):
+            calls.append(kwargs)
+            assert kwargs["messages"][0]["role"] == "system"
+            assert json.loads(kwargs["messages"][1]["content"])["latest_question"] == "What about the latter?"
+            return {"message": {"content": "What about oranges?"}}
+
+        def embed(self, model, input):
+            queries.append(input)
+            return {"embeddings": [[1., 0.]]}
+
+    monkeypatch.setattr(rag, "ollama_client", Fake())
+    monkeypatch.setattr(rag, "load_index", lambda: ([chunk("evidence")], torch.tensor([[1., 0.]])))
+    prepared = rag.build_messages(history)
+    assert len(calls) == 1
+    assert queries == ["What about the latter?", "What about oranges?"]
+    assert prepared.resolved_question == "What about oranges?"
+    assert "Latest question:\nWhat about the latter?" in prepared.messages[1]["content"]
+    assert "not a source of facts):\nWhat about oranges?" in prepared.messages[1]["content"]
+    assert prepared.messages[0]["content"] == rag.SYSTEM_PROMPT
+
+
+def test_standalone_generation_prompt_has_no_resolution_section(monkeypatch):
+    monkeypatch.setattr(rag, "ollama_client", FakeOllama())
+    monkeypatch.setattr(rag, "load_index", lambda: ([chunk("evidence")], torch.tensor([[1., 0.]])))
+    prepared = rag.build_messages(["User: What is a container?"])
+    assert prepared.resolved_question == "What is a container?"
+    assert "Resolved question" not in prepared.messages[1]["content"]
+
+
+@pytest.mark.parametrize("reply", ["", "Question one?\nQuestion two?", "x"*4001])
+def test_malformed_rewrite_falls_back_to_original(monkeypatch, reply):
+    class Fake:
+        def chat(self, **kwargs):
+            return {"message": {"content": reply}}
+    monkeypatch.setattr(rag, "ollama_client", Fake())
+    assert rag.rewrite_query(["User: Compare options.", "Assistant: A and B.",
+                              "User: What about the latter?"]) == "What about the latter?"

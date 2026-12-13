@@ -52,3 +52,7 @@ This is an experimental context expansion, not a relevance guarantee: extra text
 ## Generation prompt (V2)
 
 V2 changes only the generation system prompt. It permits grounded synthesis and requested output formats, asks for distinct items and explicit evidence gaps, and discourages tangents and unsupported examples. V1 retrieval, query rewriting, model settings and the index are unchanged. Evaluate on the existing dataset using the same judge before deciding whether to keep the prompt. Missing evidence and mistaken follow-up referents still require separate retrieval/rewrite improvements.
+
+## Shared follow-up resolution (V3)
+
+Resolve a context-dependent question once, with explicit ordered-list reference guidance. Use that result for both vector retrieval and generation, retaining the original question and the V1 maximum-cosine fusion of original and rewritten queries. The generation system prompt is unchanged. Standalone questions use the same generation input as V2. The rewrite is a proposed interpretation, not factual evidence; an empty, multiline, oversized or failed rewrite falls back to the original question. Raw queries remain private by default. Rewrite latency is logged separately for changed questions; retrieval timing in the generation path excludes rewriting. This does not guarantee that the small model resolves references correctly or that vector search retrieves appropriate passages.

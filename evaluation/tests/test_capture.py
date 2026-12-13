@@ -50,6 +50,7 @@ def test_capture_uses_exact_streamed_source_order_and_fixed_history():
     class RetrievedSources:
         def __init__(self, sources):
             self.sources = sources
+            self.resolved_question = "A model-generated standalone question?"
     async def stream(history):
         assert history == case["history"] + ["User: " + case["question"]]
         assert case["expected"] not in history
@@ -59,6 +60,7 @@ def test_capture_uses_exact_streamed_source_order_and_fixed_history():
     rag = SimpleNamespace(RetrievedSources=RetrievedSources, stream_response=stream)
     row = asyncio.run(capture_case(case, rag, {"x":{**source,"text":"Exact evidence"}}))
     assert row["actual_output"] == "First second [S1]."
+    assert row["actual_resolved_question"] == "A model-generated standalone question?"
     assert row["retrieval_context"] == ["[S1] Title (PDF page 3)\nExact evidence"]
     assert row["total_ms"] >= row["first_text_ms"] >= 0
 
