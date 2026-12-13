@@ -15,6 +15,7 @@ Track one controlled change at a time against the same NIST dataset and judge.
 | v4 | Hybrid retrieval: BM25 + reciprocal rank fusion | 1.0000 | 0.9000 | 0.7700 | 0.7867 | 0.9000 | 0.7600 |
 | v5 | Agentic evidence planning with Pydantic AI | 0.9114 | 0.9000 | 0.9468 | 0.8472 | 1.0000 | 0.7400 |
 | v5b | Separate search planning and evidence selection | 0.8950 | 0.9000 | 0.7756 | 0.8083 | 1.0000 | 0.7900 |
+| v5c | Stronger agent model | 0.9400 | 0.9000 | 0.9050 | 0.9306 | 0.9000 | 0.7600 |
 
 Scores are mean judge scores, not percentages of correct answers. The chart shows at most the latest five runs; the table retains every run.
 
@@ -113,6 +114,20 @@ Same model; dedicated selector; unchanged LLM call budget.
 - Threshold: 0.70.
 - Metric evaluations: 52; errors: 0.
 - Capture commit: `cb276091e20ec4ec5902d6061e8ef1916ef28154`.
+- Dataset SHA-256: `34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544`.
+- Judge: `qwen2.5:7b`.
+- Neighbour window: 1; context chunk cap: 6.
+
+### v5c — 2026-12-13
+
+Stronger agent model
+
+Qwen 2.5 7B planner and selector; Gemma 3 4B generator.]
+
+- Provenance: report.
+- Threshold: 0.70.
+- Metric evaluations: 52; errors: 0.
+- Capture commit: `f8301bf2627ef228d7d872ac919c652ca4281e85`.
 - Dataset SHA-256: `34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544`.
 - Judge: `qwen2.5:7b`.
 - Neighbour window: 1; context chunk cap: 6.

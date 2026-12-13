@@ -523,5 +523,93 @@
       "planning_timeout": 90,
       "decision_timeout": 30
     }
+  },
+  {
+    "id": "v5c",
+    "date": "2026-12-13",
+    "change": "Stronger agent model",
+    "notes": "Qwen 2.5 7B planner and selector; Gemma 3 4B generator.]",
+    "provenance": "report",
+    "report_sha256": "b9e852a4dea6008ed3ea48c1f5b0df159eabe672bf36f64f7ccb72aaea8238f6",
+    "threshold": 0.7,
+    "metrics": {
+      "answer_relevancy": {
+        "mean": 0.94,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "refusal_correctness": {
+        "mean": 0.9,
+        "scored": 2,
+        "applicable": 2,
+        "errors": 0
+      },
+      "faithfulness": {
+        "mean": 0.905,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_precision": {
+        "mean": 0.9306,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_recall": {
+        "mean": 0.9,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "correctness": {
+        "mean": 0.76,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      }
+    },
+    "git_commit": "f8301bf2627ef228d7d872ac919c652ca4281e85",
+    "dataset_sha256": "34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544",
+    "index_sha256": "1e439ea5fb393dd7926c926c8288ce3814e1c4007b7461669128d2eaf46df148",
+    "corpus_id": "209fb1cf3c398215e687de4f18f26ae3c8f2c597cc1724daccebd7a78318ea84",
+    "chunk_version": "page-1000-overlap120-v1",
+    "models": {
+      "gemma3:4b": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "embeddinggemma": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1"
+    },
+    "judge": {
+      "model": "qwen2.5:7b",
+      "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+      "temperature": 0,
+      "num_ctx": 8192
+    },
+    "deepeval": "4.3.7",
+    "top_k": 3,
+    "min_similarity": 0.3,
+    "repeat": 1,
+    "neighbor_window": 1,
+    "max_context_chunks": 6,
+    "retrieval_strategy": "dense",
+    "hybrid_parameters": null,
+    "rag_source_sha256": "a34640917611c1c63557b1ce6cbe2428b0c8ba22cade54f87e5346875a947509",
+    "captured_at": "2026-12-13T23:11:48.565036+00:00",
+    "rag_mode": "agentic",
+    "agent_parameters": {
+      "architecture": "v5b-separate-selection",
+      "model": "qwen2.5:7b",
+      "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+      "max_planner_decisions": 2,
+      "max_selection_calls": 1,
+      "max_pool": 12,
+      "version": "1.107.0",
+      "source_sha256": "2973dd077405fb1675d7c58b075d1714b08e4f2c787eee41adc6fb7707c6b7e7",
+      "max_searches": 2,
+      "max_context": 6,
+      "max_new": 3,
+      "planning_timeout": 90,
+      "decision_timeout": 30
+    }
   }
 ]
