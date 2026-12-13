@@ -53,12 +53,14 @@ async def capture_case(case, rag, by_id):
     parts = []
     sources = None
     resolved = None
+    agent_trace = None
     async for event in rag.stream_response(history):
         if isinstance(event, rag.RetrievedSources):
             if sources is not None:
                 raise RuntimeError("Multiple source records")
             sources = event.sources
             resolved = event.resolved_question
+            agent_trace = getattr(event, "agent_trace", None)
         else:
             if first is None and event:
                 first = time.perf_counter()
@@ -79,6 +81,7 @@ async def capture_case(case, rag, by_id):
     return {"case": case, "actual_output": answer, "sources": sources,
             "retrieval_context": context, "checks": checks(case, answer, sources),
             "actual_resolved_question": resolved,
+            "agent_trace": agent_trace,
             "first_text_ms": round((first - started) * 1000, 1),
             "total_ms": round(elapsed * 1000, 1)}
 
@@ -115,6 +118,14 @@ async def run(args):
             rows.append(row)
     if index_path.read_bytes() != index_bytes:
         raise RuntimeError("Index changed during evaluation")
+    agent_metadata = None
+    if constants.RAG_MODE == "agentic":
+        from src import agentic
+        agent_metadata = {"version": version("pydantic-ai-slim"),
+                          "source_sha256": hashlib.sha256(Path(agentic.__file__).read_bytes()).hexdigest(),
+                          "max_searches": agentic.MAX_SEARCHES, "max_context": agentic.MAX_CONTEXT,
+                          "max_new": agentic.MAX_NEW, "planning_timeout": agentic.PLANNING_TIMEOUT,
+                          "decision_timeout": agentic.DECISION_TIMEOUT}
     return {"schema": 1, "captured_at": datetime.now(timezone.utc).isoformat(),
             "git_commit": os.getenv("EVAL_GIT_COMMIT", "unknown"),
             "dataset_sha256": hashlib.sha256(DATASET.read_bytes()).hexdigest(),
@@ -125,6 +136,7 @@ async def run(args):
             "top_k": constants.TOP_K, "min_similarity": constants.MIN_SIMILARITY,
             "neighbor_window": getattr(constants, "NEIGHBOR_WINDOW", 0),
             "max_context_chunks": getattr(constants, "MAX_CONTEXT_CHUNKS", constants.TOP_K),
+            "rag_mode": constants.RAG_MODE, "agent_parameters": agent_metadata,
             "retrieval_strategy": rag.RETRIEVAL_STRATEGY,
             "hybrid_parameters": ({"candidate_depth": rag.CANDIDATE_DEPTH, "rrf_k": rag.RRF_K,
                                    "bm25_k1": rag.BM25_K1, "bm25_b": rag.BM25_B}

@@ -72,3 +72,18 @@ V3 dense retrieval is restored by default; V4 is opt-in. The capture records the
 RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v3-final
 ./evaluation/run.sh score v3-final
 ```
+
+## V5: bounded agentic retrieval (Pydantic AI)
+
+The production default remains classic V3. Rebuild the backend once for the new dependency. Use the same generator, embedding model, index, judge and dataset. Enable agentic mode only for the capture container:
+
+```bash
+docker compose build backend
+RAG_MODE=agentic RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v5-smoke --case cloud-characteristics
+./evaluation/run.sh score v5-smoke
+RAG_MODE=agentic RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v5
+./evaluation/run.sh score v5
+python3 -m evaluation.record_run v5 --change "Agentic evidence planning with Pydantic AI" --notes "At most two additional searches, six final passages; same models and judge."
+```
+
+Inspect `agent_trace` for actual decisions, searches, selected sources, fallback rate and planning latency. The trace is local and includes search queries. The capture records the Pydantic AI version and planner source checksum. A fallback is not evidence that agentic retrieval succeeded: compare status, actual context and answers alongside judge scores. The agent has no reference answers or evaluation anchors in its prompt. The 12-question suite is a development benchmark, not an independent holdout. Measure on GPU first, then CPU before enabling in production.

@@ -72,3 +72,13 @@ RETRIEVAL_STRATEGY=dense docker compose up -d backend
 ```
 
 The setting is validated at startup. Dense mode uses the original V3 ranking and does not build the lexical index. Both modes use the same threshold, neighbour expansion, rewrite and generation prompts. No reindexing is required.
+
+## Agentic evidence planning (V5)
+
+`RAG_MODE=classic` (default) retains V3. `RAG_MODE=agentic` enables an experimental Pydantic AI evidence planner using the existing Gemma model over Ollama's local OpenAI-compatible endpoint. Native JSON-schema output is validated as a search/finish decision, rather than relying on model-native function calling. Python executes the only available action: read-only local retrieval. No external API or new model is needed. The agent starts from V3 evidence, can perform at most two focused searches and three decisions, retains at most six passages before adding up to three new passages per search, and selects at most six for the unchanged final generator. Empty initial retrieval skips planning, preserving the existing abstention mechanism. Invalid decisions, budget exhaustion or planner errors fall back to initial evidence. Final citations are relabelled from actual selected chunks. Additional passage cosine scores refer to their search query, not necessarily the original question. Planner status, counts, latency and source IDs are logged; raw search queries are not logged by the planner. The extra steps increase time to first token, especially on CPU; search itself still uses the existing synchronous embedding calls. The planner uses no more than 30 seconds per decision and has a 90-second overall cancellation scope (blocking retrieval may delay cancellation). No change to public response format or streaming generator.
+
+```bash
+RAG_MODE=agentic docker compose up -d --build backend
+# Restore the selected V3 default:
+RAG_MODE=classic docker compose up -d backend
+```

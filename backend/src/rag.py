@@ -1,4 +1,5 @@
 """Page-aware retrieval, query rewriting and grounded answer generation."""
+import asyncio
 import json
 import logging
 import math
@@ -27,6 +28,7 @@ from src.constants import (
     OLLAMA_API_SERVER_URL,
     TOP_K,
     RETRIEVAL_STRATEGY,
+    RAG_MODE,
 )
 
 # Uvicorn's configured logger makes INFO diagnostics visible in Docker logs.
@@ -50,12 +52,14 @@ class PreparedPrompt:
     messages: list[dict[str, str]]
     sources: list[dict]
     resolved_question: str | None = None
+    agent_trace: dict | None = None
 
 
 @dataclass
 class RetrievedSources:
     sources: list[dict]
     resolved_question: str | None = None
+    agent_trace: dict | None = None
 
 
 @lru_cache(maxsize=1)
@@ -350,7 +354,7 @@ Use Markdown when useful. Omit tangents, repeated explanations and unrequested
 examples or background details. Stop once the question is answered."""
 
 
-def build_messages(chat_history: list[str]) -> PreparedPrompt:
+def initial_evidence(chat_history: list[str]):
     if not chat_history:
         raise ValueError("Conversation cannot be empty")
     chunks, embeddings = load_index()
@@ -359,6 +363,10 @@ def build_messages(chat_history: list[str]) -> PreparedPrompt:
     if resolved != latest_question(chat_history):
         logger.info("Resolved follow-up question: elapsed_ms=%.1f", (time.monotonic() - started) * 1000)
     relevant = retrieve_chunks(chat_history, chunks, embeddings, resolved_question=resolved)
+    return resolved, chunks, embeddings, relevant
+
+
+def format_prompt(chat_history, resolved, relevant, agent_trace=None) -> PreparedPrompt:
     context = "\n\n".join(
         f"[{c['citation']}] {c['title']} (PDF page {c['page']})\n{c['text']}" for c in relevant
     )
@@ -372,15 +380,36 @@ def build_messages(chat_history: list[str]) -> PreparedPrompt:
     )
     sources = [{k: c.get(k) for k in (
         "citation", "chunk_id", "document_id", "title", "year", "page", "url", "score", "retrieval_role"
-    )} | {k: c[k] for k in ("bm25_score", "fusion_score") if k in c} for c in relevant]
+    )} | {k: c[k] for k in ("bm25_score", "fusion_score", "retrieval_round") if k in c} for c in relevant]
     return PreparedPrompt([
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": prompt},
-    ], sources, resolved)
+    ], sources, resolved, agent_trace)
+
+
+def build_messages(chat_history: list[str]) -> PreparedPrompt:
+    resolved, _, _, relevant = initial_evidence(chat_history)
+    return format_prompt(chat_history, resolved, relevant)
+
+
+async def build_agent_messages(chat_history: list[str]) -> PreparedPrompt:
+    from src.agentic import plan_evidence
+    resolved, chunks, embeddings, relevant = await run_in_threadpool(initial_evidence, chat_history)
+
+    def search(query):
+        return retrieve_chunks(["User: " + query], chunks, embeddings,
+                               resolved_question=query)
+
+    result = await plan_evidence(resolved, relevant, search)
+    # The planner can select only existing records. Reissue citation labels in
+    # final context order; generation and evaluation see the same evidence.
+    selected = [{**c, "citation": f"S{i}"} for i, c in enumerate(result.evidence, 1)]
+    return format_prompt(chat_history, resolved, selected, result.trace)
 
 
 def get_response(chat_history: list[str]) -> tuple[str, list[dict]]:
-    prepared = build_messages(chat_history)
+    prepared = (asyncio.run(build_agent_messages(chat_history)) if RAG_MODE == "agentic"
+                else build_messages(chat_history))
     if not prepared.sources:
         return NO_EVIDENCE, []
     try:
@@ -396,10 +425,11 @@ def get_response(chat_history: list[str]) -> tuple[str, list[dict]]:
 
 
 async def stream_response(chat_history: list[str]) -> AsyncIterator[str | RetrievedSources]:
-    prepared = await run_in_threadpool(build_messages, chat_history)
+    prepared = (await build_agent_messages(chat_history) if RAG_MODE == "agentic"
+                else await run_in_threadpool(build_messages, chat_history))
     if not prepared.sources:
         yield NO_EVIDENCE
-        yield RetrievedSources([], prepared.resolved_question)
+        yield RetrievedSources([], prepared.resolved_question, prepared.agent_trace)
         return
     try:
         stream = await async_ollama_client.chat(
@@ -423,7 +453,7 @@ async def stream_response(chat_history: list[str]) -> AsyncIterator[str | Retrie
             raise RAGServiceError("LLM stream ended before completion")
         if not has_text:
             raise RAGServiceError("LLM returned an empty response")
-        yield RetrievedSources(prepared.sources, prepared.resolved_question)
+        yield RetrievedSources(prepared.sources, prepared.resolved_question, prepared.agent_trace)
     except RAGServiceError:
         raise
     except Exception as exc:
