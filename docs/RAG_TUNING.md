@@ -13,6 +13,7 @@ Track one controlled change at a time against the same NIST dataset and judge.
 | v2 | Improved generation prompt | 0.7700 | 0.9000 | 0.9458 | 0.8472 | 0.9000 | 0.7500 |
 | v3 | Shared follow-up resolution | 0.9633 | 0.9000 | 0.9207 | 0.8472 | 1.0000 | 0.7700 |
 | v4 | Hybrid retrieval: BM25 + reciprocal rank fusion | 1.0000 | 0.9000 | 0.7700 | 0.7867 | 0.9000 | 0.7600 |
+| v5 | Agentic evidence planning with Pydantic AI | 0.9114 | 0.9000 | 0.9468 | 0.8472 | 1.0000 | 0.7400 |
 
 Scores are mean judge scores, not percentages of correct answers. The chart shows at most the latest five runs; the table retains every run.
 
@@ -87,6 +88,20 @@ Cosine-gated seeds; same context budget and models.
 - Judge: `qwen2.5:7b`.
 - Neighbour window: 1; context chunk cap: 6.
 
+### v5 — 2026-12-13
+
+Agentic evidence planning with Pydantic AI
+
+Maximum two additional searches; same models and judge.
+
+- Provenance: report.
+- Threshold: 0.70.
+- Metric evaluations: 52; errors: 0.
+- Capture commit: `a5dea96b9fee92fdb6c89db688d64f6eff0af56a`.
+- Dataset SHA-256: `34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544`.
+- Judge: `qwen2.5:7b`.
+- Neighbour window: 1; context chunk cap: 6.
+
 ## Retrieval strategy decision
 
 **Selected default: V3 (dense retrieval).** Keep V1 neighbouring-chunk expansion, V2 grounded synthesis prompt and V3 shared follow-up resolution. V4 (hybrid BM25 + RRF) remains available as an opt-in experiment.
@@ -105,7 +120,7 @@ Use `RETRIEVAL_STRATEGY=dense` (default) or `RETRIEVAL_STRATEGY=hybrid` for futu
 | V2 | Explicitly permit synthesis in the generation prompt | Improve correctness | Measured |
 | V3 | Pass the resolved follow-up question to generation | Improve follow-up correctness | Measured |
 | V4 | Hybrid retrieval | Improve ranking and evidence coverage | Measured |
-| V5 | Agentic RAG | Measure whether adaptive retrieval helps | Planned |
+| V5 | Agentic RAG | Measure whether adaptive retrieval helps | Measured |
 
 These are hypotheses, not measured improvements. Run the same evaluation after each change.
 

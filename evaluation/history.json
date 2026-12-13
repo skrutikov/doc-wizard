@@ -353,5 +353,87 @@
     },
     "rag_source_sha256": "d4e590503e069d110151e9d25b82e254fdf11b03f1b02fa40a4cab8824e7d0c7",
     "captured_at": "2026-12-13T20:18:32.840006+00:00"
+  },
+  {
+    "id": "v5",
+    "date": "2026-12-13",
+    "change": "Agentic evidence planning with Pydantic AI",
+    "notes": "Maximum two additional searches; same models and judge.",
+    "provenance": "report",
+    "report_sha256": "b77ed70253a4e72e265499ae2480dce583b9e70c7e62b0ea5bdccb3a2ebd4dab",
+    "threshold": 0.7,
+    "metrics": {
+      "answer_relevancy": {
+        "mean": 0.9114,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "refusal_correctness": {
+        "mean": 0.9,
+        "scored": 2,
+        "applicable": 2,
+        "errors": 0
+      },
+      "faithfulness": {
+        "mean": 0.9468,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_precision": {
+        "mean": 0.8472,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_recall": {
+        "mean": 1.0,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "correctness": {
+        "mean": 0.74,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      }
+    },
+    "git_commit": "a5dea96b9fee92fdb6c89db688d64f6eff0af56a",
+    "dataset_sha256": "34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544",
+    "index_sha256": "1e439ea5fb393dd7926c926c8288ce3814e1c4007b7461669128d2eaf46df148",
+    "corpus_id": "209fb1cf3c398215e687de4f18f26ae3c8f2c597cc1724daccebd7a78318ea84",
+    "chunk_version": "page-1000-overlap120-v1",
+    "models": {
+      "gemma3:4b": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "embeddinggemma": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1"
+    },
+    "judge": {
+      "model": "qwen2.5:7b",
+      "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+      "temperature": 0,
+      "num_ctx": 8192
+    },
+    "deepeval": "4.3.7",
+    "top_k": 3,
+    "min_similarity": 0.3,
+    "repeat": 1,
+    "neighbor_window": 1,
+    "max_context_chunks": 6,
+    "retrieval_strategy": "dense",
+    "hybrid_parameters": null,
+    "rag_source_sha256": "a34640917611c1c63557b1ce6cbe2428b0c8ba22cade54f87e5346875a947509",
+    "captured_at": "2026-12-13T22:46:40.246470+00:00",
+    "rag_mode": "agentic",
+    "agent_parameters": {
+      "version": "1.107.0",
+      "source_sha256": "b378651b9c0fda91957e2e8ee4db21b542c9b34580b2e13261165781de8d6499",
+      "max_searches": 2,
+      "max_context": 6,
+      "max_new": 3,
+      "planning_timeout": 90,
+      "decision_timeout": 30
+    }
   }
 ]
