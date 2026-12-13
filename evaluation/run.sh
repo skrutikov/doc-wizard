@@ -29,7 +29,12 @@ elif [[ "$phase" == score ]]; then
     status=0
     docker compose -f docker-compose.yml -f evaluation/compose.yml run --rm --no-deps -T --build judge \
         python -m evaluation.score "/app/evaluation/results/$name.capture.json" "$@" > "$temp" || status=$?
-    if [[ "$status" == 0 || "$status" == 2 ]] && [[ -s "$temp" ]]; then mv "$temp" "$output"; fi
+    if [[ "$status" == 0 || "$status" == 2 ]] && [[ -s "$temp" ]] &&
+        python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert "summary" in d and "cases" in d' "$temp"; then
+        mv "$temp" "$output"
+    elif [[ "$status" == 0 ]]; then
+        echo "Invalid JSON report" >&2; exit 1
+    fi
     if [[ "$status" != 0 ]]; then
         echo "Scoring failed or has metric errors (exit $status). Inspect the report if present." >&2
         exit "$status"

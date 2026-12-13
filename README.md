@@ -27,6 +27,10 @@ The bundled knowledge base contains five original NIST publications on cloud com
 - [Ingest](ingest/README.md): Page-aware PDF extraction, chunk metadata and batched embeddings.
 - [Infrastructure](deployment/README.md): Ubuntu VPS provisioning, authenticated HTTPS, GHCR publishing, digest-pinned CD and rollback.
 
+## Evaluation
+
+[Evaluation](evaluation/README.md): fixed NIST reference dataset, real streaming captures, deterministic checks and DeepEval scoring with a local judge.
+
 ## Deployment
 
 The password-protected demo is available at https://doc-wizard.krutikov.com. GitHub Actions tests the application, publishes container images to GHCR and deploys a digest-pinned release on the configured production branch.

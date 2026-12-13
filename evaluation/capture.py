@@ -98,7 +98,9 @@ async def run(args):
         raise ValueError("Evaluation requires the bundled NIST corpus")
     models = rag.ollama_client.list().models
     digests = {m.model: m.digest for m in models}
-    model_digests = {m: digests.get(m) for m in (constants.CHAT_MODEL, constants.EMBEDDING_MODEL)}
+    def digest_for(tag):
+        return digests.get(tag) or digests.get(tag + ":latest")
+    model_digests = {m: digest_for(m) for m in (constants.CHAT_MODEL, constants.EMBEDDING_MODEL)}
     if not all(model_digests.values()):
         raise RuntimeError("Expected model tags missing from Ollama")
     rows = []

@@ -11,3 +11,6 @@ models/
 documents/
 *.env
 .env
+
+evaluation/results/
+**/.deepeval/

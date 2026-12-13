@@ -104,7 +104,7 @@ def main():
     base = os.getenv("OLLAMA_API_SERVER_URL", "http://ollama:11434")
     data = json.loads(args.capture.read_text(encoding="utf-8"))
     models = Client(host=base).list().models
-    digest = next((m.digest for m in models if m.model == args.judge), None)
+    digest = next((m.digest for m in models if m.model in (args.judge, args.judge + ":latest")), None)
     if not digest:
         raise SystemExit(f"Judge model {args.judge} not installed; pull it first")
     if args.judge in data["models"] or digest in data["models"].values():

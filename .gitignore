@@ -24,3 +24,7 @@ infra/ansible/inventory.ini
 
 # Locally generated knowledge index
 backend/index-v2.json
+
+# Local RAG evaluation captures and reports
+evaluation/results/
+.deepeval/
