@@ -112,6 +112,12 @@ The decision is provisional: each version has only one run on 12 development que
 
 Use `RETRIEVAL_STRATEGY=dense` (default) or `RETRIEVAL_STRATEGY=hybrid` for future experiments. V5 agentic retrieval should start from dense mode.
 
+## Agentic retrieval decision (V5 → V5b)
+
+V5 recorded 0.7400 correctness versus V3's 0.7700. In its 12-case capture, the planner stalled on nine answerable cases and exhausted its budget on one; two out-of-scope cases skipped planning. Only one of 39 newly retrieved passages reached generation. Median substantive response time was 4.89 s versus V3's 2.02 s on the local GPU machine.
+
+V5b separates search decisions from a dedicated final evidence selector. The entire bounded pool is available to selection, including newly discovered passages. This avoids silently truncating the pool to the original six passages. The same models and initial retrieval are retained for the next experiment. Classic V3 remains the production default; V5b has not yet been measured.
+
 ## Experiment roadmap
 
 | Iteration | Change | Hypothesis | Status |
@@ -121,6 +127,7 @@ Use `RETRIEVAL_STRATEGY=dense` (default) or `RETRIEVAL_STRATEGY=hybrid` for futu
 | V3 | Pass the resolved follow-up question to generation | Improve follow-up correctness | Measured |
 | V4 | Hybrid retrieval | Improve ranking and evidence coverage | Measured |
 | V5 | Agentic RAG | Measure whether adaptive retrieval helps | Measured |
+| V5b | Separate search planning and evidence selection | Use useful new evidence within the same call budget | Implemented |
 
 These are hypotheses, not measured improvements. Run the same evaluation after each change.
 

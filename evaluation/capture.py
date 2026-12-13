@@ -109,6 +109,11 @@ async def run(args):
     model_digests = {m: digest_for(m) for m in (constants.CHAT_MODEL, constants.EMBEDDING_MODEL)}
     if not all(model_digests.values()):
         raise RuntimeError("Expected model tags missing from Ollama")
+    agent_digest = None
+    if constants.RAG_MODE == "agentic":
+        agent_digest = digest_for(constants.AGENT_MODEL)
+        if not agent_digest:
+            raise RuntimeError("Agent model tag missing from Ollama: " + constants.AGENT_MODEL)
     rows = []
     for repeat in range(1, args.repeat + 1):
         for case in cases:
@@ -121,7 +126,11 @@ async def run(args):
     agent_metadata = None
     if constants.RAG_MODE == "agentic":
         from src import agentic
-        agent_metadata = {"version": version("pydantic-ai-slim"),
+        agent_metadata = {"architecture": "v5b-separate-selection",
+                          "model": constants.AGENT_MODEL, "model_digest": agent_digest,
+                          "max_planner_decisions": agentic.MAX_PLANNER_DECISIONS,
+                          "max_selection_calls": 1, "max_pool": agentic.MAX_POOL,
+                          "version": version("pydantic-ai-slim"),
                           "source_sha256": hashlib.sha256(Path(agentic.__file__).read_bytes()).hexdigest(),
                           "max_searches": agentic.MAX_SEARCHES, "max_context": agentic.MAX_CONTEXT,
                           "max_new": agentic.MAX_NEW, "planning_timeout": agentic.PLANNING_TIMEOUT,

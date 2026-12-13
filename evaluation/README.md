@@ -91,3 +91,21 @@ Inspect `agent_trace` for actual decisions, searches, selected sources, fallback
 ### V5 smoke-test refinement
 
 The first live smoke trace repeated a broad query and rediscovered old passages. Search history is now passed to the planner, seen chunk IDs are excluded before ranking, and repeated/fruitless queries cannot erase the current evidence. `new_chunks` counts distinct newly retrieved passages, not merely returned passages. `completed`, `stalled`, `budget_exhausted`, `fallback` and `skipped` are distinct outcomes. Use a fresh run ID `v5-smoke2` for the next smoke capture; retain the earlier report. The initial V3 retrieval, final generator, model digests and maximum final context remain unchanged.
+
+## V5b: separate evidence selection
+
+V5 repeatedly searched and discarded most newly retrieved passages when its decision budget ended. V5b separates searching from selection. At most two search decisions plus one selection call; no more than six passages reach the unchanged generator.
+
+```bash
+RAG_MODE=agentic RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v5b-smoke --case cloud-characteristics --case service-models --case rto-rpo
+```
+
+Inspect `agent_trace.search_stop`, `selection_status`, `new_chunks`, `new_chunks_used`, actual answers and retrieval context. A successful selection need not include new evidence if it is irrelevant; inspect actual evidence before interpreting that outcome. Compare latency and completeness with V3 and V5. Do not record the smoke run as a full benchmark.
+
+```bash
+RAG_MODE=agentic RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v5b
+./evaluation/run.sh score v5b
+python3 -m evaluation.record_run v5b --change "Separate search planning and evidence selection" --notes "Same model; at most two search decisions and one selector call."
+```
+
+Keep `AGENT_MODEL` unset for this experiment so the same Gemma model is used. It can later be set to another installed Ollama tag for a separate experiment, with the tag and digest captured in agent metadata. If the agent model is also the evaluation judge, disclose the resulting potential evaluator bias. Historical V5 reports are retained; rerun the historical capture commit to reproduce V5 rather than using the current implementation.
