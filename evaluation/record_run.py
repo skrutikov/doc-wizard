@@ -112,13 +112,15 @@ def render_markdown(runs):
         if run.get("comparison_warning"):
             out.append("- Comparison caveat: " + run["comparison_warning"])
         out.append("")
-    out += ["## Planned experiments", "",
-            "| Iteration | Change | Hypothesis |", "|---|---|---|",
-            "| V1 | Neighbouring-chunk expansion | Improve contextual recall |",
-            "| V2 | Explicitly permit synthesis in the generation prompt | Improve correctness |",
-            "| V3 | Pass the resolved follow-up question to generation | Improve follow-up correctness |",
-            "| V4 | Hybrid retrieval | Improve ranking and evidence coverage |",
-            "| V5 | Agentic RAG | Measure whether adaptive retrieval helps |", "",
+    if {"v3", "v4"}.issubset({run["id"] for run in runs}):
+        out += ["## Retrieval strategy decision","","**Selected default: V3 (dense retrieval).** Keep V1 neighbouring-chunk expansion, V2 grounded synthesis prompt and V3 shared follow-up resolution. V4 (hybrid BM25 + RRF) remains available as an opt-in experiment.","","Compared with V3, V4 increased mean answer relevancy from 0.9633 to 1.0000, but reduced faithfulness (0.9207 to 0.7700), contextual precision (0.8472 to 0.7867), contextual recall (1.0000 to 0.9000) and correctness (0.7700 to 0.7600). Refusal correctness was unchanged at 0.9000. The service-model comparison retrieved list-of-figures entries instead of explanatory passages. These observations motivate keeping dense retrieval as the default rather than assuming hybrid search is superior.","","The decision is provisional: each version has only one run on 12 development questions, and the local judge has produced inconsistent assessments. Historical scores and provenance remain unchanged; this configuration change restores the V3 ranking rather than claiming a new measured improvement.","","Use `RETRIEVAL_STRATEGY=dense` (default) or `RETRIEVAL_STRATEGY=hybrid` for future experiments. V5 agentic retrieval should start from dense mode.",""]
+    out += ["## Experiment roadmap", "",
+            "| Iteration | Change | Hypothesis | Status |", "|---|---|---|---|",
+            "| V1 | Neighbouring-chunk expansion | Improve contextual recall | " + ("Measured" if any(r["id"] == "v1" for r in runs) else "Planned") + " |",
+            "| V2 | Explicitly permit synthesis in the generation prompt | Improve correctness | " + ("Measured" if any(r["id"] == "v2" for r in runs) else "Planned") + " |",
+            "| V3 | Pass the resolved follow-up question to generation | Improve follow-up correctness | " + ("Measured" if any(r["id"] == "v3" for r in runs) else "Planned") + " |",
+            "| V4 | Hybrid retrieval | Improve ranking and evidence coverage | " + ("Measured" if any(r["id"] == "v4" for r in runs) else "Planned") + " |",
+            "| V5 | Agentic RAG | Measure whether adaptive retrieval helps | " + ("Measured" if any(r["id"] == "v5" for r in runs) else "Planned") + " |", "",
             "These are hypotheses, not measured improvements. Run the same evaluation after each change.",
             "", "## Record a run", "", "From the repository root:", "", "```bash",
             './evaluation/run.sh capture v1', './evaluation/run.sh score v1',

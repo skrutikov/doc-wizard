@@ -26,6 +26,7 @@ from src.constants import (
     MAX_CONTEXT_CHUNKS,
     OLLAMA_API_SERVER_URL,
     TOP_K,
+    RETRIEVAL_STRATEGY,
 )
 
 # Uvicorn's configured logger makes INFO diagnostics visible in Docker logs.
@@ -34,7 +35,6 @@ ollama_client = ollama.Client(host=OLLAMA_API_SERVER_URL)
 async_ollama_client = ollama.AsyncClient(host=OLLAMA_API_SERVER_URL)
 LOG_QUERIES = os.getenv("RAG_LOG_QUERIES", "false").lower() == "true"
 NO_EVIDENCE = "I couldn't find relevant information in the indexed documents."
-RETRIEVAL_STRATEGY = "dense-gated-bm25-rrf-v1"
 CANDIDATE_DEPTH = 20
 RRF_K = 60
 BM25_K1 = 1.5
@@ -269,8 +269,12 @@ def retrieve_chunks(
     max_context_chunks: int = MAX_CONTEXT_CHUNKS,
     *,
     resolved_question: str | None = None,
+    strategy: str | None = None,
 ) -> list[dict]:
-    """Fuse dense and lexical ranks, then expand neighbouring context."""
+    """Select dense (V3) or hybrid (V4) seeds, then expand neighbours."""
+    strategy = RETRIEVAL_STRATEGY if strategy is None else strategy
+    if strategy not in ("dense", "hybrid"):
+        raise ValueError("Retrieval strategy must be dense or hybrid")
     if not chunks or embeddings.numel() == 0:
         return []
     started = time.monotonic()
@@ -293,25 +297,33 @@ def retrieve_chunks(
         score_rows.append(torch.nn.functional.cosine_similarity(vector_tensor, embeddings, dim=1))
     scores = torch.stack(score_rows).max(dim=0).values
     cosine = scores.tolist()
-    anchors, lexical, fused = hybrid_rank(chunks, cosine, rewritten, top_k, min_similarity)
-    # Keep visibility into the dense candidates, including threshold rejections.
-    diagnostic = [{"chunk_id": chunks[i]["chunk_id"], "score": round(cosine[i], 4),
-                   "accepted": cosine[i] >= min_similarity, "selected": i in anchors}
-                  for i in sorted(range(len(chunks)), key=lambda i: (-cosine[i], i))[:top_k]]
+    # Use exactly V3's torch.topk ranking and threshold in dense mode.
+    values, indices = torch.topk(scores, k=min(top_k, len(chunks)))
+    dense_candidates = list(zip(values.tolist(), indices.tolist()))
+    lexical = []
+    fused = {}
+    if strategy == "hybrid":
+        anchors, lexical, fused = hybrid_rank(chunks, cosine, rewritten, top_k, min_similarity)
+    else:
+        anchors = [i for score, i in dense_candidates if score >= min_similarity]
+    diagnostic = [{"chunk_id": chunks[i]["chunk_id"], "score": round(score, 4),
+                   "accepted": score >= min_similarity, "selected": i in anchors}
+                  for score, i in dense_candidates]
     hybrid_diagnostic = [{"chunk_id": chunks[i]["chunk_id"],
                           "score": round(cosine[i], 4), "bm25_score": round(lexical[i], 4),
                           "fusion_score": round(fused[i], 6)}
-                         for i in anchors]
+                         for i in anchors] if strategy == "hybrid" else []
     selected = expand_neighbors(chunks, anchors, neighbor_window, max_context_chunks)
     anchor_set = set(anchors)
     result = [{**chunks[index], "citation": f"S{rank}",
                "score": round(cosine[index], 4),
-               "bm25_score": round(lexical[index], 4),
-               "fusion_score": round(fused[index], 6) if index in fused else None,
+               **({"bm25_score": round(lexical[index], 4),
+                   "fusion_score": round(fused[index], 6) if index in fused else None}
+                  if strategy == "hybrid" else {}),
                "retrieval_role": "match" if index in anchor_set else "neighbor"}
               for rank, index in enumerate(selected, 1)]
     logger.info("retrieval trace=%s strategy=%s rewrite=%s threshold=%.2f elapsed_ms=%.1f candidates=%s hybrid=%s context=%s",
-                trace, RETRIEVAL_STRATEGY, len(queries) > 1, min_similarity, (time.monotonic() - started) * 1000,
+                trace, strategy, len(queries) > 1, min_similarity, (time.monotonic() - started) * 1000,
                 json.dumps(diagnostic, separators=(",", ":")),
                 json.dumps(hybrid_diagnostic, separators=(",", ":")),
                 json.dumps([{"chunk_id": c["chunk_id"], "score": c["score"],
@@ -359,9 +371,8 @@ def build_messages(chat_history: list[str]) -> PreparedPrompt:
         + "\n\nAnswer the latest question using the evidence and its citation labels."
     )
     sources = [{k: c.get(k) for k in (
-        "citation", "chunk_id", "document_id", "title", "year", "page", "url", "score", "retrieval_role",
-        "bm25_score", "fusion_score"
-    )} for c in relevant]
+        "citation", "chunk_id", "document_id", "title", "year", "page", "url", "score", "retrieval_role"
+    )} | {k: c[k] for k in ("bm25_score", "fusion_score") if k in c} for c in relevant]
     return PreparedPrompt([
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": prompt},

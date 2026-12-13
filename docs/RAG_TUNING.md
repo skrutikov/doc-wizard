@@ -87,15 +87,25 @@ Cosine-gated seeds; same context budget and models.
 - Judge: `qwen2.5:7b`.
 - Neighbour window: 1; context chunk cap: 6.
 
-## Planned experiments
+## Retrieval strategy decision
 
-| Iteration | Change | Hypothesis |
-|---|---|---|
-| V1 | Neighbouring-chunk expansion | Improve contextual recall |
-| V2 | Explicitly permit synthesis in the generation prompt | Improve correctness |
-| V3 | Pass the resolved follow-up question to generation | Improve follow-up correctness |
-| V4 | Hybrid retrieval | Improve ranking and evidence coverage |
-| V5 | Agentic RAG | Measure whether adaptive retrieval helps |
+**Selected default: V3 (dense retrieval).** Keep V1 neighbouring-chunk expansion, V2 grounded synthesis prompt and V3 shared follow-up resolution. V4 (hybrid BM25 + RRF) remains available as an opt-in experiment.
+
+Compared with V3, V4 increased mean answer relevancy from 0.9633 to 1.0000, but reduced faithfulness (0.9207 to 0.7700), contextual precision (0.8472 to 0.7867), contextual recall (1.0000 to 0.9000) and correctness (0.7700 to 0.7600). Refusal correctness was unchanged at 0.9000. The service-model comparison retrieved list-of-figures entries instead of explanatory passages. These observations motivate keeping dense retrieval as the default rather than assuming hybrid search is superior.
+
+The decision is provisional: each version has only one run on 12 development questions, and the local judge has produced inconsistent assessments. Historical scores and provenance remain unchanged; this configuration change restores the V3 ranking rather than claiming a new measured improvement.
+
+Use `RETRIEVAL_STRATEGY=dense` (default) or `RETRIEVAL_STRATEGY=hybrid` for future experiments. V5 agentic retrieval should start from dense mode.
+
+## Experiment roadmap
+
+| Iteration | Change | Hypothesis | Status |
+|---|---|---|---|
+| V1 | Neighbouring-chunk expansion | Improve contextual recall | Measured |
+| V2 | Explicitly permit synthesis in the generation prompt | Improve correctness | Measured |
+| V3 | Pass the resolved follow-up question to generation | Improve follow-up correctness | Measured |
+| V4 | Hybrid retrieval | Improve ranking and evidence coverage | Measured |
+| V5 | Agentic RAG | Measure whether adaptive retrieval helps | Planned |
 
 These are hypotheses, not measured improvements. Run the same evaluation after each change.
 

@@ -126,8 +126,9 @@ async def run(args):
             "neighbor_window": getattr(constants, "NEIGHBOR_WINDOW", 0),
             "max_context_chunks": getattr(constants, "MAX_CONTEXT_CHUNKS", constants.TOP_K),
             "retrieval_strategy": rag.RETRIEVAL_STRATEGY,
-            "hybrid_parameters": {"candidate_depth": rag.CANDIDATE_DEPTH, "rrf_k": rag.RRF_K,
-                                  "bm25_k1": rag.BM25_K1, "bm25_b": rag.BM25_B},
+            "hybrid_parameters": ({"candidate_depth": rag.CANDIDATE_DEPTH, "rrf_k": rag.RRF_K,
+                                   "bm25_k1": rag.BM25_K1, "bm25_b": rag.BM25_B}
+                                  if rag.RETRIEVAL_STRATEGY == "hybrid" else None),
             "repeat": args.repeat, "cases": rows}
 
 

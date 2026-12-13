@@ -224,7 +224,7 @@ def test_hybrid_promotes_lexical_match_outside_dense_top_k(monkeypatch):
     chunks = [chunk("generic"), chunk("other"), chunk("SaaS consumer control")]
     result = rag.retrieve_chunks(["User: SaaS control"], chunks,
         torch.tensor([[1., 0.], [0.8, 0.6], [0.6, 0.8]]),
-        top_k=1, neighbor_window=0)
+        top_k=1, neighbor_window=0, strategy="hybrid")
     assert result[0]["chunk_id"] == "SaaS consumer control"
     assert result[0]["score"] == pytest.approx(0.6)
     assert result[0]["bm25_score"] > 0
@@ -235,7 +235,7 @@ def test_lexical_match_cannot_bypass_cosine_threshold(monkeypatch):
     monkeypatch.setattr(rag, "ollama_client", FakeOllama())
     chunks = [chunk("football world cup"), chunk("world cup winner")]
     assert rag.retrieve_chunks(["User: football world cup"], chunks,
-        torch.tensor([[0., 1.], [0.1, 0.995]]), neighbor_window=0) == []
+        torch.tensor([[0., 1.], [0.1, 0.995]]), neighbor_window=0, strategy="hybrid") == []
 
 
 def test_hybrid_falls_back_to_dense_ranking_without_lexical_hits():
@@ -252,5 +252,46 @@ def test_bm25_uses_resolved_question(monkeypatch):
     chunks = [chunk("latter"), chunk("SaaS")]
     result = rag.retrieve_chunks(["User: What about the latter?"], chunks,
         torch.tensor([[1., 0.], [0.8, 0.6]]), resolved_question="What about SaaS?",
-        top_k=1, neighbor_window=0)
+        top_k=1, neighbor_window=0, strategy="hybrid")
     assert result[0]["chunk_id"] == "SaaS"
+
+
+def test_default_dense_preserves_v3_ranking_without_bm25(monkeypatch):
+    from src.constants import RETRIEVAL_STRATEGY
+    # Default CI environment must use the selected production configuration.
+    assert RETRIEVAL_STRATEGY == "dense"
+    monkeypatch.setattr(rag, "ollama_client", FakeOllama())
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Dense mode must not build or search the lexical index")
+    monkeypatch.setattr(rag, "hybrid_rank", forbidden)
+    chunks = [chunk("generic"), chunk("other"), chunk("SaaS consumer control")]
+    result = rag.retrieve_chunks(["User: SaaS control"], chunks,
+        torch.tensor([[1., 0.], [0.8, 0.6], [0.6, 0.8]]),
+        top_k=1, neighbor_window=0)
+    assert result[0]["chunk_id"] == "generic"
+    assert result[0]["score"] == 1.0
+    assert "bm25_score" not in result[0]
+    assert "fusion_score" not in result[0]
+
+
+def test_dense_ranking_matches_original_torch_topk_including_ties(monkeypatch):
+    monkeypatch.setattr(rag, "ollama_client", FakeOllama())
+    chunks = [chunk(str(i)) for i in range(5)]
+    vectors = torch.tensor([[0.8, 0.6], [1., 0.], [0.8, 0.6], [0., 1.], [0.8, 0.6]])
+    scores = torch.nn.functional.cosine_similarity(torch.tensor([[1., 0.]]), vectors, dim=1)
+    expected = torch.topk(scores, k=3).indices.tolist()
+    result = rag.retrieve_chunks(["User: test"], chunks, vectors, top_k=3,
+                                 neighbor_window=0, strategy="dense")
+    assert [r["chunk_id"] for r in result] == [str(i) for i in expected]
+
+
+@pytest.mark.parametrize("strategy", ["dense", "hybrid"])
+def test_both_strategies_keep_no_evidence_guard(monkeypatch, strategy):
+    monkeypatch.setattr(rag, "ollama_client", FakeOllama())
+    assert rag.retrieve_chunks(["User: football"], [chunk("football")],
+        torch.tensor([[0., 1.]]), strategy=strategy) == []
+
+
+def test_invalid_strategy_rejected():
+    with pytest.raises(ValueError, match="dense or hybrid"):
+        rag.retrieve_chunks(["User: test"], [], torch.empty(0), strategy="unknown")

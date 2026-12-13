@@ -59,7 +59,16 @@ Capture includes `actual_resolved_question` from the exact generation path, inde
 Use the existing index and the same dataset and judge. Capture records the strategy, BM25/RRF parameters and selected source scores. Compare per-case evidence, refusals, correctness and latency with V3. No new model downloads or reindexing are required.
 
 ```bash
-./evaluation/run.sh capture v4
+RETRIEVAL_STRATEGY=hybrid ./evaluation/run.sh capture v4
 ./evaluation/run.sh score v4
 python3 -m evaluation.record_run v4 --change "Hybrid retrieval: BM25 + reciprocal rank fusion" --notes "Cosine-gated seeds; same context budget and models."
+```
+
+## Selected default
+
+V3 dense retrieval is restored by default; V4 is opt-in. The capture records the active strategy and includes hybrid parameters only in hybrid mode. Use a fresh run ID to verify the selected configuration without overwriting historical measurements:
+
+```bash
+RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v3-final
+./evaluation/run.sh score v3-final
 ```

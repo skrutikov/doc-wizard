@@ -60,3 +60,15 @@ Resolve a context-dependent question once, with explicit ordered-list reference 
 ## Hybrid retrieval (V4)
 
 Build a cached, in-memory BM25 index from the existing chunk text; no new dependencies, embeddings or persistent index format. The dense score is still the maximum cosine over the original and resolved questions. Both ranked candidate lists contain only chunks meeting the existing cosine floor (0.30 by default); lexical ranking uses the resolved standalone question. Fuse up to 20 dense and 20 positive BM25 candidates (at least top-k if configured higher) with reciprocal rank fusion, RRF k=60. BM25 uses k1=1.5 and b=0.75 with Unicode normalization and a small English/German stopword list. Return the best three fused seeds by default and expand neighbours exactly as in V3. The generation and rewrite prompts, model, and existing index stay unchanged. `score` remains cosine similarity; `bm25_score` and `fusion_score` are distinct ranking diagnostics, not probabilities. A neighbour can still be below the seed threshold; its fusion score is null if it was outside both candidate lists. The frontend still displays cosine. Hybrid ranking may promote irrelevant keyword matches or contents pages; the cosine gate is conservative but does not guarantee abstention. Evaluate before deployment.
+
+## Selected retrieval strategy
+
+Dense retrieval (V3) is the default. V4 hybrid retrieval is retained for optional experiments because its single-run evaluation showed lower faithfulness, precision, recall and correctness. See [RAG tuning log](../docs/RAG_TUNING.md).
+
+```bash
+RETRIEVAL_STRATEGY=hybrid docker compose up -d --build backend
+# Restore the default:
+RETRIEVAL_STRATEGY=dense docker compose up -d backend
+```
+
+The setting is validated at startup. Dense mode uses the original V3 ranking and does not build the lexical index. Both modes use the same threshold, neighbour expansion, rewrite and generation prompts. No reindexing is required.
