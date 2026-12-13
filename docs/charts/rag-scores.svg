@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="516" viewBox="0 0 850 516" role="img" aria-labelledby="title desc">
+<title id="title">DocWizard RAG evaluation scores</title>
+<desc id="desc">Per-metric mean judge scores on a fixed zero to one scale; dashed line is the latest run threshold. Numerical values are also in the tuning log.</desc>
+<rect width="850" height="516" rx="16" fill="#f8fafc"/>
+<g font-family="system-ui, -apple-system, sans-serif">
+<text x="28" y="37" font-size="22" font-weight="700" fill="#172b3b">RAG evaluation</text>
+<text x="28" y="61" font-size="13" fill="#536679">1 recorded run · Mean judge scores (0–1)</text>
+<rect x="28" y="72" width="12" height="12" rx="3" fill="#137c72"/>
+<text x="47" y="82" font-size="12" fill="#334155">baseline</text>
+<line x1="213.0" x2="213.0" y1="100" y2="472" stroke="#dbe4eb" stroke-width="1"/>
+<text x="213.0" y="494" text-anchor="middle" font-size="12" fill="#64748b">0</text>
+<line x1="348.0" x2="348.0" y1="100" y2="472" stroke="#dbe4eb" stroke-width="1"/>
+<text x="348.0" y="494" text-anchor="middle" font-size="12" fill="#64748b">0.25</text>
+<line x1="483.0" x2="483.0" y1="100" y2="472" stroke="#dbe4eb" stroke-width="1"/>
+<text x="483.0" y="494" text-anchor="middle" font-size="12" fill="#64748b">0.5</text>
+<line x1="618.0" x2="618.0" y1="100" y2="472" stroke="#dbe4eb" stroke-width="1"/>
+<text x="618.0" y="494" text-anchor="middle" font-size="12" fill="#64748b">0.75</text>
+<line x1="753.0" x2="753.0" y1="100" y2="472" stroke="#dbe4eb" stroke-width="1"/>
+<text x="753.0" y="494" text-anchor="middle" font-size="12" fill="#64748b">1</text>
+<text x="28" y="122" font-size="14" font-weight="600" fill="#334155">Answer relevancy</text>
+<rect x="213" y="108" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="108" width="495.88" height="15" rx="4" fill="#137c72"/>
+<text x="717.88" y="120" font-size="12" font-weight="600" fill="#334155">0.9183</text>
+<text x="28" y="179" font-size="14" font-weight="600" fill="#334155">Refusal correctness</text>
+<rect x="213" y="165" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="165" width="486.00" height="15" rx="4" fill="#137c72"/>
+<text x="708.00" y="177" font-size="12" font-weight="600" fill="#334155">0.9000</text>
+<text x="28" y="236" font-size="14" font-weight="600" fill="#334155">Faithfulness</text>
+<rect x="213" y="222" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="222" width="476.77" height="15" rx="4" fill="#137c72"/>
+<text x="698.77" y="234" font-size="12" font-weight="600" fill="#334155">0.8829</text>
+<text x="28" y="293" font-size="14" font-weight="600" fill="#334155">Contextual precision</text>
+<rect x="213" y="279" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="279" width="459.00" height="15" rx="4" fill="#137c72"/>
+<text x="681.00" y="291" font-size="12" font-weight="600" fill="#334155">0.8500</text>
+<text x="28" y="350" font-size="14" font-weight="600" fill="#334155">Contextual recall</text>
+<rect x="213" y="336" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="336" width="378.00" height="15" rx="4" fill="#137c72"/>
+<text x="600.00" y="348" font-size="12" font-weight="600" fill="#334155">0.7000</text>
+<text x="28" y="407" font-size="14" font-weight="600" fill="#334155">Correctness</text>
+<rect x="213" y="393" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="393" width="367.20" height="15" rx="4" fill="#137c72"/>
+<text x="589.20" y="405" font-size="12" font-weight="600" fill="#334155">0.6800</text>
+<line x1="591.0" x2="591.0" y1="98" y2="472" stroke="#b45309" stroke-dasharray="5 4" stroke-width="1.5"/>
+<text x="591.0" y="467" text-anchor="middle" fill="#92400e" font-size="11">Threshold 0.70</text>
+</g></svg>

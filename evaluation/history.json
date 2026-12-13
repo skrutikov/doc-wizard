@@ -1,0 +1,48 @@
+[
+  {
+    "id": "baseline",
+    "date": "2026-12-13",
+    "change": "Initial advanced RAG implementation",
+    "notes": "First full local evaluation; 12 cases, 52 metric evaluations, no errors. Contextual recall and answer correctness are the main targets for improvement. Aggregate values transcribed from the console output; import the original report to attach exact run provenance.",
+    "provenance": "console-summary",
+    "threshold": 0.7,
+    "metrics": {
+      "answer_relevancy": {
+        "mean": 0.9183,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "refusal_correctness": {
+        "mean": 0.9,
+        "scored": 2,
+        "applicable": 2,
+        "errors": 0
+      },
+      "faithfulness": {
+        "mean": 0.8829,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_precision": {
+        "mean": 0.85,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_recall": {
+        "mean": 0.7,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "correctness": {
+        "mean": 0.68,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      }
+    }
+  }
+]
