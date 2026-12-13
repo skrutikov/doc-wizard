@@ -1,0 +1,12 @@
+services:
+  judge:
+    profiles: ["evaluation"]
+    build:
+      context: .
+      dockerfile: evaluation/Dockerfile
+    environment:
+      OLLAMA_API_SERVER_URL: http://ollama:11434
+      DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
+      DEEPEVAL_DISABLE_TRACING: "1"
+    volumes:
+      - ./evaluation:/app/evaluation:ro

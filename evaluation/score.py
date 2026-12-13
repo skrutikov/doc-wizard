@@ -1,0 +1,129 @@
+"""Score frozen captures with DeepEval; do not run the RAG model again."""
+import argparse
+import json
+import os
+import sys
+from importlib.metadata import version
+from pathlib import Path
+from statistics import mean
+
+# Explicitly disable optional telemetry and remote evaluation features.
+os.environ["DEEPEVAL_TELEMETRY_OPT_OUT"] = "YES"
+os.environ["DEEPEVAL_DISABLE_TRACING"] = "1"
+os.environ["CONFIDENT_TRACE_FLUSH"] = "0"
+
+THRESHOLD = 0.7
+REFUSAL = "refusal_correctness"
+
+
+def metric_set(judge, row):
+    from deepeval.metrics import (
+        AnswerRelevancyMetric, FaithfulnessMetric, ContextualPrecisionMetric,
+        ContextualRecallMetric, GEval,
+    )
+    from deepeval.test_case import LLMTestCaseParams as P
+    common = {"model": judge, "threshold": THRESHOLD, "async_mode": False}
+    correctness = GEval(
+        name="Refusal correctness" if row["case"].get("refusal") else "Answer correctness",
+        evaluation_steps=[
+            "Compare the actual output with the expected output and input.",
+            "For an unanswerable question, reward an explicit refusal without invented facts; penalize answering from outside knowledge.",
+            "For answerable questions, penalize missing required facts, incorrect referents, unjustified refusals, contradictions, or failure to provide a specifically requested format.",
+            "Accept equivalent paraphrases; do not require exact wording."
+        ],
+        evaluation_params=[P.INPUT, P.ACTUAL_OUTPUT, P.EXPECTED_OUTPUT], **common,
+    )
+    if row["case"].get("refusal"):
+        return [(REFUSAL, correctness)]
+    metrics = [("correctness", correctness), ("answer_relevancy", AnswerRelevancyMetric(**common))]
+    # Empty retrieval means recall=0 for answerable questions; faithfulness and
+    # ranking precision are undefined, not artificially perfect.
+    if row["retrieval_context"]:
+        metrics.extend([
+            ("faithfulness", FaithfulnessMetric(**common)),
+            ("contextual_precision", ContextualPrecisionMetric(**common)),
+            ("contextual_recall", ContextualRecallMetric(**common)),
+        ])
+    return metrics
+
+
+def make_test_case(row):
+    from deepeval.test_case import LLMTestCase
+    case = row["case"]
+    return LLMTestCase(
+        input=case.get("resolved_question", case["question"]),
+        expected_output=case["expected"],
+        actual_output=row["actual_output"],
+        retrieval_context=row["retrieval_context"],
+    )
+
+
+def evaluate_row(row, judge):
+    metrics = {}
+    if not row["case"].get("refusal") and not row["retrieval_context"]:
+        metrics["contextual_recall"] = {"score": 0.0, "passed": False, "reason": "No retrieved passages"}
+        for name in ("faithfulness", "contextual_precision"):
+            metrics[name] = {"score": None, "skipped": "No retrieved passages"}
+    test_case = make_test_case(row)
+    for name, metric in metric_set(judge, row):
+        try:
+            # DeepEval's console output must not corrupt the JSON report.
+            from contextlib import redirect_stdout
+            with redirect_stdout(sys.stderr):
+                metric.measure(test_case)
+            score = float(metric.score)
+            if not 0 <= score <= 1:
+                raise ValueError("Metric score outside [0,1]")
+            metrics[name] = {"score": score, "passed": bool(metric.is_successful()),
+                             "reason": str(metric.reason or "")}
+        except Exception as exc:
+            metrics[name] = {"score": None, "error": f"{type(exc).__name__}: {exc}"}
+    return {**row, "metrics": metrics}
+
+
+def summarize(rows):
+    names = sorted({n for row in rows for n in row["metrics"]})
+    result = {}
+    for name in names:
+        records = [row["metrics"][name] for row in rows if name in row["metrics"]]
+        values = [m["score"] for m in records if m["score"] is not None]
+        result[name] = {"mean": round(mean(values), 4) if values else None,
+                        "scored": len(values), "applicable": len(records),
+                        "passed": sum(m.get("passed") is True for m in records),
+                        "errors": sum("error" in m for m in records)}
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("capture", type=Path)
+    parser.add_argument("--judge", default=os.getenv("EVAL_JUDGE_MODEL", "qwen2.5:7b"))
+    args = parser.parse_args()
+    from ollama import Client
+    from deepeval.models import OllamaModel
+    base = os.getenv("OLLAMA_API_SERVER_URL", "http://ollama:11434")
+    data = json.loads(args.capture.read_text(encoding="utf-8"))
+    models = Client(host=base).list().models
+    digest = next((m.digest for m in models if m.model == args.judge), None)
+    if not digest:
+        raise SystemExit(f"Judge model {args.judge} not installed; pull it first")
+    if args.judge in data["models"] or digest in data["models"].values():
+        raise SystemExit("Use a judge different from the RAG models")
+    judge = OllamaModel(model=args.judge, base_url=base, temperature=0)
+    rows = []
+    for row in data["cases"]:
+        print(f"Score {row['repeat']}: {row['case']['id']}", file=sys.stderr, flush=True)
+        rows.append(evaluate_row(row, judge))
+    summary = summarize(rows)
+    report = {**data, "judge": {"model": args.judge, "digest": digest},
+              "deepeval": version("deepeval"), "threshold": THRESHOLD,
+              "cases": rows, "summary": summary}
+    print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
+    for name, result in summary.items():
+        print(f"{name}: {result['mean']} ({result['scored']}/{result['applicable']} scored, {result['errors']} errors)", file=sys.stderr)
+    if any(m["errors"] for m in summary.values()):
+        raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    main()

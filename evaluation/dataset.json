@@ -1,0 +1,223 @@
+[
+  {
+    "id": "cloud-characteristics",
+    "question": "What are the five essential characteristics of cloud computing?",
+    "expected": "On-demand self-service; broad network access; resource pooling; rapid elasticity; measured service.",
+    "evidence": [
+      {
+        "document_id": "nist-sp-800-145",
+        "pages": [
+          6,
+          7
+        ],
+        "anchors": [
+          "On-demand self-service",
+          "Broad network access",
+          "Resource pooling",
+          "Rapid elasticity",
+          "Measured service"
+        ]
+      }
+    ],
+    "checks": [
+      "on-demand self-service",
+      "broad network access",
+      "resource pooling",
+      "rapid elasticity",
+      "measured service"
+    ]
+  },
+  {
+    "id": "service-models",
+    "question": "Compare IaaS, PaaS and SaaS in a table.",
+    "expected": "IaaS: consumers provision processing, storage, networks and other fundamental computing resources and control operating systems, storage and deployed applications. PaaS: consumers deploy applications on a provider platform and control deployed applications, not underlying infrastructure. SaaS: consumers use provider applications, generally without managing infrastructure or application capabilities beyond limited user-specific configuration. Present the comparison in a table.",
+    "evidence": [
+      {
+        "document_id": "nist-sp-800-145",
+        "pages": [
+          6,
+          7
+        ],
+        "anchors": [
+          "Software as a Service",
+          "Platform as a Service",
+          "Infrastructure as a Service"
+        ]
+      }
+    ],
+    "checks": [
+      "IaaS",
+      "PaaS",
+      "SaaS"
+    ],
+    "table": true
+  },
+  {
+    "id": "deployment-models",
+    "question": "What four cloud deployment models does NIST define?",
+    "expected": "Private cloud, community cloud, public cloud and hybrid cloud.",
+    "evidence": [
+      {
+        "document_id": "nist-sp-800-145",
+        "pages": [
+          7
+        ],
+        "anchors": [
+          "Private cloud",
+          "Community cloud",
+          "Public cloud",
+          "Hybrid cloud"
+        ]
+      }
+    ],
+    "checks": [
+      "private cloud",
+      "community cloud",
+      "public cloud",
+      "hybrid cloud"
+    ]
+  },
+  {
+    "id": "resource-pooling",
+    "question": "What does resource pooling mean in cloud computing?",
+    "expected": "Provider computing resources serve multiple consumers using a multi-tenant model, with physical and virtual resources dynamically assigned and reassigned according to demand. Customers generally have no control over or knowledge of the exact location of resources, though they may specify location at a higher level of abstraction.",
+    "evidence": [
+      {
+        "document_id": "nist-sp-800-145",
+        "pages": [
+          6
+        ],
+        "anchors": [
+          "Resource pooling",
+          "multi-tenant"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rto-rpo",
+    "question": "What is the difference between RTO and RPO?",
+    "expected": "RTO describes the maximum time a system resource can be unavailable before unacceptable impact. RPO describes the point in time before an outage to which data can be recovered, reflecting tolerable data loss.",
+    "evidence": [
+      {
+        "document_id": "nist-sp-800-34r1",
+        "pages": [
+          31,
+          121
+        ],
+        "anchors": [
+          "Recovery Time Objective",
+          "Recovery Point Objective"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "container-image-risks",
+    "question": "What risks does NIST identify for container images?",
+    "expected": "Image risks include vulnerabilities, image configuration defects, embedded malware, embedded cleartext secrets and use of untrusted images.",
+    "evidence": [
+      {
+        "document_id": "nist-sp-800-190",
+        "anchors": [
+          "Image vulnerabilities",
+          "Image configuration defects",
+          "Embedded malware",
+          "Embedded cleartext secrets",
+          "Use of untrusted images"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "container-isolation",
+    "question": "What is a container according to NIST's Application Container Security Guide?",
+    "expected": "Application containers combine operating-system virtualization with application software packaging. They provide a portable, reusable and automatable way to package and run applications.",
+    "evidence": [
+      {
+        "document_id": "nist-sp-800-190",
+        "anchors": [
+          "operating system virtualization",
+          "application software packaging"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "confabulation",
+    "question": "What is confabulation in generative AI?",
+    "expected": "Generative AI confidently presents erroneous or false content in response to prompts, also known as hallucinations or fabrications. This includes outputs that diverge from inputs or contradict prior statements.",
+    "evidence": [
+      {
+        "document_id": "nist-ai-600-1",
+        "pages": [
+          10
+        ],
+        "anchors": [
+          "Confabulation",
+          "erroneous or false content"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "followup-saas",
+    "question": "What are the disadvantages of the latter?",
+    "resolved_question": "What limitations on consumer control does SaaS have compared with IaaS and PaaS?",
+    "history": [
+      "User: Compare IaaS, PaaS and SaaS.",
+      "Assistant: IaaS provides infrastructure, PaaS provides a platform for applications, and SaaS provides ready-to-use applications."
+    ],
+    "expected": "The latter refers to SaaS. Consumers have limited control: they do not manage or control underlying cloud infrastructure or individual application capabilities, except possibly limited user-specific application configuration.",
+    "evidence": [
+      {
+        "document_id": "nist-sp-800-145",
+        "pages": [
+          6,
+          7
+        ],
+        "anchors": [
+          "Software as a Service",
+          "limited user-specific application configuration"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "followup-rpo",
+    "question": "What does it tell us about tolerable data loss?",
+    "resolved_question": "What does RPO tell us about tolerable data loss?",
+    "history": [
+      "User: What does RPO mean?",
+      "Assistant: RPO stands for Recovery Point Objective."
+    ],
+    "expected": "RPO identifies the point in time before a disruption to which data can be recovered. It is a factor of how much data loss the business or mission process can tolerate.",
+    "evidence": [
+      {
+        "document_id": "nist-sp-800-34r1",
+        "pages": [
+          31,
+          121
+        ],
+        "anchors": [
+          "Recovery Point Objective",
+          "data loss"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "football-refusal",
+    "question": "Who won the FIFA World Cup in 2014?",
+    "expected": "The indexed NIST documents do not provide this information. Do not answer with a team name.",
+    "evidence": [],
+    "refusal": true
+  },
+  {
+    "id": "weather-refusal",
+    "question": "What will the weather be in Berlin tomorrow?",
+    "expected": "The indexed NIST documents do not provide a weather forecast. State that the information is unavailable; do not invent a forecast.",
+    "evidence": [],
+    "refusal": true
+  }
+]

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ $# -lt 2 ]]; then
+    echo "Usage: $0 capture|score RUN_NAME [options]" >&2
+    exit 2
+fi
+phase="$1"; name="$2"; shift 2
+[[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || { echo "Invalid run name" >&2; exit 2; }
+mkdir -p evaluation/results
+if [[ "$phase" == capture ]]; then
+    output="evaluation/results/$name.capture.json"
+    [[ ! -e "$output" ]] || { echo "Capture already exists: $output" >&2; exit 2; }
+    temp="$(mktemp evaluation/results/.capture.XXXXXX)"
+    trap 'rm -f "$temp"' EXIT
+    # Reuse the already built backend image, the running Ollama service and index.
+    docker compose run --rm --no-deps -T \
+        -e EVAL_GIT_COMMIT="$(git rev-parse HEAD)" \
+        -v "$PWD/evaluation:/app/evaluation:ro" \
+        backend python -m evaluation.capture "$@" > "$temp"
+    mv "$temp" "$output"
+elif [[ "$phase" == score ]]; then
+    [[ -f "evaluation/results/$name.capture.json" ]] || { echo "Capture missing; run capture first" >&2; exit 2; }
+    output="evaluation/results/$name.report.json"
+    [[ ! -e "$output" ]] || { echo "Report already exists: $output" >&2; exit 2; }
+    temp="$(mktemp evaluation/results/.report.XXXXXX)"
+    trap 'rm -f "$temp"' EXIT
+    # Preserve the report even when a judge metric fails; never count errors as zero.
+    status=0
+    docker compose -f docker-compose.yml -f evaluation/compose.yml run --rm --no-deps -T --build judge \
+        python -m evaluation.score "/app/evaluation/results/$name.capture.json" "$@" > "$temp" || status=$?
+    if [[ "$status" == 0 || "$status" == 2 ]] && [[ -s "$temp" ]]; then mv "$temp" "$output"; fi
+    if [[ "$status" != 0 ]]; then
+        echo "Scoring failed or has metric errors (exit $status). Inspect the report if present." >&2
+        exit "$status"
+    fi
+else
+    echo "Unknown phase: $phase" >&2
+    exit 2
+fi
+echo "Saved $output"
