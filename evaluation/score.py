@@ -21,7 +21,7 @@ def metric_set(judge, row):
         AnswerRelevancyMetric, FaithfulnessMetric, ContextualPrecisionMetric,
         ContextualRecallMetric, GEval,
     )
-    from deepeval.test_case import LLMTestCaseParams as P
+    from deepeval.test_case import SingleTurnParams as P
     common = {"model": judge, "threshold": THRESHOLD, "async_mode": False}
     correctness = GEval(
         name="Refusal correctness" if row["case"].get("refusal") else "Answer correctness",
@@ -67,7 +67,7 @@ def evaluate_row(row, judge):
     test_case = make_test_case(row)
     for name, metric in metric_set(judge, row):
         try:
-            # DeepEval's console output must not corrupt the JSON report.
+            # Keep verbose metric output with other diagnostics.
             from contextlib import redirect_stdout
             with redirect_stdout(sys.stderr):
                 metric.measure(test_case)
@@ -97,6 +97,7 @@ def summarize(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
+    parser.add_argument("--output", type=Path, required=True, help="Write the JSON report directly to this file")
     parser.add_argument("--judge", default=os.getenv("EVAL_JUDGE_MODEL", "qwen2.5:7b"))
     args = parser.parse_args()
     from ollama import Client
@@ -119,7 +120,9 @@ def main():
     report = {**data, "judge": {"model": args.judge, "digest": digest, "temperature": 0, "num_ctx": 8192},
               "deepeval": version("deepeval"), "threshold": THRESHOLD,
               "cases": rows, "summary": summary}
-    print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
+    # Never use stdout as a data transport: DeepEval and its dependencies may
+    # print progress, ANSI sequences or other messages outside metric.measure().
+    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     for name, result in summary.items():
         print(f"{name}: {result['mean']} ({result['scored']}/{result['applicable']} scored, {result['errors']} errors)", file=sys.stderr)
     if any(m["errors"] for m in summary.values()):

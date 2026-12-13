@@ -22,7 +22,7 @@ Try one case before the full suite:
 ./evaluation/run.sh score smoke
 ```
 
-Repeat captures with `--repeat 3` if desired. Set `--judge MODEL_TAG` on score to select a different already-pulled local model. Use the same judge/digest, dataset and metric version for comparisons. Do not overwrite an existing capture or report: choose a fresh run name. Results are saved under `evaluation/results/` (ignored by Git). Capture is independent of judging, so a failed judge does not require regenerating responses. For scoring errors, inspect the saved report, remove or rename only that report, and rerun scoring.
+Repeat captures with `--repeat 3` if desired. Set `--judge MODEL_TAG` on score to select a different already-pulled local model. Use the same judge/digest, dataset and metric version for comparisons. Do not overwrite an existing capture or report: choose a fresh run name. Results are saved under `evaluation/results/` (ignored by Git). Capture is independent of judging, so a failed judge does not require regenerating responses. The judge writes JSON directly to a dedicated mounted temporary file; console output cannot contaminate the report. If an earlier scoring attempt ended with `Invalid JSON report`, simply rerun `score` using the existing capture. For scoring errors, inspect the saved report, remove or rename only that report, and rerun scoring.
 
 ## Metrics
 

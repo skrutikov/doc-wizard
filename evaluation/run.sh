@@ -29,8 +29,12 @@ elif [[ "$phase" == score ]]; then
     trap 'rm -f "$temp"' EXIT
     # Preserve the report even when a judge metric fails; never count errors as zero.
     status=0
-    docker compose -f docker-compose.yml -f evaluation/compose.yml run --rm --no-deps -T --build judge \
-        python -m evaluation.score "/app/evaluation/results/$name.capture.json" "$@" > "$temp" || status=$?
+    # Mount a dedicated writable temporary file. Console output stays on the
+    # terminal; only the Python JSON writer can populate the report file.
+    docker compose -f docker-compose.yml -f evaluation/compose.yml run --rm --no-deps -T --build \
+        -v "$PWD/$temp:/tmp/docwizard-report.json:rw" judge \
+        python -m evaluation.score "/app/evaluation/results/$name.capture.json" "$@" \
+        --output /tmp/docwizard-report.json || status=$?
     if [[ "$status" == 0 || "$status" == 2 ]] && [[ -s "$temp" ]] &&
         python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert "summary" in d and "cases" in d' "$temp"; then
         mv "$temp" "$output"
