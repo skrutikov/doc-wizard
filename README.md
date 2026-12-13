@@ -12,19 +12,19 @@ cd doc-wizard
 ./start_gpu.sh
 ```
 
-Open http://localhost:8081. The first run downloads Gemma 3 4B and EmbeddingGemma and generates the demo knowledge index. Models and the index are stored in Docker volumes.
+Open http://localhost:8081. The first run downloads Gemma 3 4B and EmbeddingGemma and generates the bundled NIST knowledge index (364 PDF pages; allow time for initial embedding). Models and the index are stored in Docker volumes.
 
 The startup script detects NVIDIA GPU support in Docker automatically. Use `./start_gpu.sh --cpu` to force CPU mode or `./start_gpu.sh --gpu` to require GPU mode.
 
 ## Use your own documents
 
-The bundled knowledge base contains synthetic demo text. To replace or extend it with PDFs, follow the [ingestion instructions](ingest/README.md).
+The bundled knowledge base contains five original NIST publications on cloud computing, contingency planning, container security and generative AI risk. Answers stream with page-level source references. To replace or extend it with PDFs, follow the [ingestion instructions](ingest/README.md).
 
 ## Components
 
 - [Backend](backend/README.md): FastAPI, retrieval and Ollama integration.
 - [Frontend](frontend/readme.md): React, TypeScript, Vite and assistant-ui.
-- [Ingest](ingest/README.md): PDF extraction, chunking and embedding.
+- [Ingest](ingest/README.md): Page-aware PDF extraction, chunk metadata and batched embeddings.
 - [Infrastructure](deployment/README.md): Ubuntu VPS provisioning, authenticated HTTPS, GHCR publishing, digest-pinned CD and rollback.
 
 ## Deployment

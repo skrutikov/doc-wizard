@@ -1,27 +1,22 @@
 # Document ingestion
 
-A one-shot indexing command for text-based PDFs. It extracts text with PyPDF2, creates chunks of up to 1,000 characters and generates embeddings with EmbeddingGemma.
+The default knowledge base contains five original NIST publications in [corpus/](corpus/README.md). Docker bundles the PDFs and generates embeddings on the first startup. The next startup reuses the index if the corpus, chunking version and embedding model are unchanged.
 
-## Replace the knowledge base
+Each chunk stays within one PDF page and records a stable chunk ID, document ID, title, year, official URL, one-based PDF page number and SHA-256 of the source PDF. Chunks contain up to 1000 characters with up to 120 characters of overlap. Embedding requests are batched.
+
+## Replace or append documents
 
 From the repository root:
 
 ```bash
 mkdir -p documents
-# Copy your PDF into documents/
 docker compose stop backend
 docker compose run --rm ingest /inputs/example.pdf
 docker compose up -d backend frontend
 ```
 
-## Append documents
+To append, use `docker compose run --rm ingest --append /inputs/another-book.pdf` instead. Copy your PDFs into `documents/` first.
 
-```bash
-docker compose stop backend
-docker compose run --rm ingest --append /inputs/another-book.pdf
-docker compose up -d backend frontend
-```
+The index (`index-v2.json`) is an atomic JSON artifact in the shared knowledge volume. The backend reloads the index on restart. Custom v2 indexes are preserved by bootstrap. Changing the embedding model requires re-embedding custom documents. Legacy demo files are retained for image rollback, but are not used by v2; reimport custom legacy PDFs if needed.
 
-The index (`vault.txt` and `embeddings.emb`) is stored in the shared `knowledge-data` Docker volume. Appending rebuilds all embeddings, and changing the embedding model requires rebuilding the index. The backend reloads the index after restart.
-
-Only text-based PDFs are supported; scanned documents requiring OCR are not supported. The index uses Python pickle serialization and is intended for trusted local data.
+Only text-based PDFs are supported; scanned pages may require OCR. PDF text extraction is imperfect for complex tables. Initial embedding may take several minutes on CPU; inspect `docker compose logs -f knowledge-init`. 

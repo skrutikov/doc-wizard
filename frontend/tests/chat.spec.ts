@@ -113,3 +113,29 @@ test("Stop cancels the HTTP request and restores the composer", async ({ page })
   await expect(page.getByRole("button", {name:"Send"})).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("completed answer displays server-supplied source links and retrieval scores", async ({ page }) => {
+  const sources = [{
+    citation:"S1", chunk_id:"nist-145-p5-c1", document_id:"nist-sp-800-145",
+    title:"The NIST Definition of Cloud Computing", year:2011, page:5,
+    url:"https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-145.pdf", score:0.8765
+  }];
+  await page.route("**/api/response/stream", route => route.fulfill({
+    contentType:"text/event-stream",
+    body:[
+      {type:"session", session_id:"8e912ca4-510b-4fc7-a6d5-0d7a043b685a"},
+      {type:"delta", text:"Cloud computing has five essential characteristics [S1]."},
+      {type:"done", sources},
+    ].map(event => "data: " + JSON.stringify(event) + "\n\n").join("")
+  }));
+  await page.goto("/");
+  await page.getByRole("textbox", {name:"Your question"}).fill("What is cloud computing?");
+  await page.getByRole("button", {name:"Send"}).click();
+  await expect(page.locator(".answer")).toContainText("Cloud computing has five essential characteristics [S1].");
+  await expect(page.getByText("Retrieved sources", {exact:true})).toBeVisible();
+  const link = page.getByRole("link", {name:"The NIST Definition of Cloud Computing (2011)"});
+  await expect(link).toHaveAttribute("href", sources[0].url + "#page=5");
+  await expect(page.locator(".answer")).toContainText("PDF page 5");
+  await expect(page.locator(".answer")).toContainText("cosine 0.876");
+  await expect(page.getByRole("button", {name:"Send"})).toBeVisible();
+});

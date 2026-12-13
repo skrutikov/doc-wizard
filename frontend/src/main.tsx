@@ -4,6 +4,7 @@ import { AssistantRuntimeProvider, useLocalRuntime, ThreadPrimitive, ComposerPri
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { readChatEvents } from "./stream";
+import { formatSources } from "./citations";
 import "./style.css";
 
 function Workspace() {
@@ -37,7 +38,11 @@ function Chat({session,onNew}: {session: React.MutableRefObject<string | null>; 
             // assistant-ui expects cumulative message snapshots, not individual deltas.
             yield {content:[{type:"text",text:answer}]};
           } else if (event.type === "error") throw new Error(event.message);
-          else if (event.type === "done") return;
+          else if (event.type === "done") {
+            const sources = formatSources(event.sources ?? []);
+            if (sources) yield {content:[{type:"text",text:answer},{type:"text",text:sources}]};
+            return;
+          }
         }
       } catch (e) {
         if (!abortSignal.aborted) setError(e instanceof Error ? e.message : "Request failed.");
@@ -50,13 +55,13 @@ function Chat({session,onNew}: {session: React.MutableRefObject<string | null>; 
     <div className="layout">
       <aside><h1>DocWizard<span> / beta</span></h1><p className="muted">Document intelligence</p>
         <button className="new" onClick={onNew} disabled={busy}>＋ New chat</button>
-        <h2>Knowledge base</h2><div className="document">▤ Demo knowledge base<br/><small>Predefined · read only</small></div>
-        <p className="note">Document uploads and source citations are planned for later versions.</p>
+        <h2>Knowledge base</h2><div className="document">▤ Indexed documents<br/><small>Default: NIST publications</small></div>
+        <p className="note">Document uploads are not yet supported. Source links refer to the original PDF pages.</p>
       </aside>
       <main><header>Document assistant <span className="status">Local demo</span></header>
         <ThreadPrimitive.Root className="thread">
           <ThreadPrimitive.Viewport className="viewport">
-            <ThreadPrimitive.Empty><div className="welcome"><div className="mark">✦</div><h2>Ask your documents</h2><p>Explore the predefined knowledge base about RAG, cloud architecture and backups.</p><p className="example">What is the difference between high availability and fault tolerance?</p></div></ThreadPrimitive.Empty>
+            <ThreadPrimitive.Empty><div className="welcome"><div className="mark">✦</div><h2>Ask your documents</h2><p>Explore NIST publications about cloud computing, contingency planning, container security and generative AI risks.</p><p className="example">What are the five essential characteristics of cloud computing?</p></div></ThreadPrimitive.Empty>
             <ThreadPrimitive.Messages components={{UserMessage,AssistantMessage}}/>
             {busy && <div className="working" role="status">Searching knowledge and generating answer…</div>}
           </ThreadPrimitive.Viewport>
