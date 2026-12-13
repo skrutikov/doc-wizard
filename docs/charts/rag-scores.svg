@@ -1,46 +1,126 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="850" height="516" viewBox="0 0 850 516" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1072" viewBox="0 0 850 1072" role="img" aria-labelledby="title desc">
 <title id="title">DocWizard RAG evaluation scores</title>
 <desc id="desc">Per-metric mean judge scores on a fixed zero to one scale; dashed line is the latest run threshold. Numerical values are also in the tuning log.</desc>
-<rect width="850" height="516" rx="16" fill="#f8fafc"/>
+<rect width="850" height="1072" rx="16" fill="#f8fafc"/>
 <g font-family="system-ui, -apple-system, sans-serif">
 <text x="28" y="37" font-size="22" font-weight="700" fill="#172b3b">RAG evaluation</text>
-<text x="28" y="61" font-size="13" fill="#536679">1 recorded run · Mean judge scores (0–1)</text>
-<rect x="28" y="72" width="12" height="12" rx="3" fill="#137c72"/>
+<text x="28" y="61" font-size="13" fill="#536679">5 recorded runs · Mean judge scores (0–1)</text>
+<rect x="28" y="72" width="12" height="12" rx="3" fill="#94a3b8"/>
 <text x="47" y="82" font-size="12" fill="#334155">baseline</text>
-<line x1="213.0" x2="213.0" y1="100" y2="472" stroke="#dbe4eb" stroke-width="1"/>
-<text x="213.0" y="494" text-anchor="middle" font-size="12" fill="#64748b">0</text>
-<line x1="348.0" x2="348.0" y1="100" y2="472" stroke="#dbe4eb" stroke-width="1"/>
-<text x="348.0" y="494" text-anchor="middle" font-size="12" fill="#64748b">0.25</text>
-<line x1="483.0" x2="483.0" y1="100" y2="472" stroke="#dbe4eb" stroke-width="1"/>
-<text x="483.0" y="494" text-anchor="middle" font-size="12" fill="#64748b">0.5</text>
-<line x1="618.0" x2="618.0" y1="100" y2="472" stroke="#dbe4eb" stroke-width="1"/>
-<text x="618.0" y="494" text-anchor="middle" font-size="12" fill="#64748b">0.75</text>
-<line x1="753.0" x2="753.0" y1="100" y2="472" stroke="#dbe4eb" stroke-width="1"/>
-<text x="753.0" y="494" text-anchor="middle" font-size="12" fill="#64748b">1</text>
-<text x="28" y="122" font-size="14" font-weight="600" fill="#334155">Answer relevancy</text>
-<rect x="213" y="108" width="540" height="15" rx="4" fill="#e7edf2"/>
-<rect x="213" y="108" width="495.88" height="15" rx="4" fill="#137c72"/>
-<text x="717.88" y="120" font-size="12" font-weight="600" fill="#334155">0.9183</text>
-<text x="28" y="179" font-size="14" font-weight="600" fill="#334155">Refusal correctness</text>
-<rect x="213" y="165" width="540" height="15" rx="4" fill="#e7edf2"/>
-<rect x="213" y="165" width="486.00" height="15" rx="4" fill="#137c72"/>
-<text x="708.00" y="177" font-size="12" font-weight="600" fill="#334155">0.9000</text>
-<text x="28" y="236" font-size="14" font-weight="600" fill="#334155">Faithfulness</text>
-<rect x="213" y="222" width="540" height="15" rx="4" fill="#e7edf2"/>
-<rect x="213" y="222" width="476.77" height="15" rx="4" fill="#137c72"/>
-<text x="698.77" y="234" font-size="12" font-weight="600" fill="#334155">0.8829</text>
-<text x="28" y="293" font-size="14" font-weight="600" fill="#334155">Contextual precision</text>
-<rect x="213" y="279" width="540" height="15" rx="4" fill="#e7edf2"/>
-<rect x="213" y="279" width="459.00" height="15" rx="4" fill="#137c72"/>
-<text x="681.00" y="291" font-size="12" font-weight="600" fill="#334155">0.8500</text>
-<text x="28" y="350" font-size="14" font-weight="600" fill="#334155">Contextual recall</text>
-<rect x="213" y="336" width="540" height="15" rx="4" fill="#e7edf2"/>
-<rect x="213" y="336" width="378.00" height="15" rx="4" fill="#137c72"/>
-<text x="600.00" y="348" font-size="12" font-weight="600" fill="#334155">0.7000</text>
-<text x="28" y="407" font-size="14" font-weight="600" fill="#334155">Correctness</text>
-<rect x="213" y="393" width="540" height="15" rx="4" fill="#e7edf2"/>
-<rect x="213" y="393" width="367.20" height="15" rx="4" fill="#137c72"/>
-<text x="589.20" y="405" font-size="12" font-weight="600" fill="#334155">0.6800</text>
-<line x1="591.0" x2="591.0" y1="98" y2="472" stroke="#b45309" stroke-dasharray="5 4" stroke-width="1.5"/>
-<text x="591.0" y="467" text-anchor="middle" fill="#92400e" font-size="11">Threshold 0.70</text>
+<rect x="288" y="72" width="12" height="12" rx="3" fill="#64748b"/>
+<text x="307" y="82" font-size="12" fill="#334155">v1</text>
+<rect x="548" y="72" width="12" height="12" rx="3" fill="#477e9e"/>
+<text x="567" y="82" font-size="12" fill="#334155">v2</text>
+<rect x="28" y="100" width="12" height="12" rx="3" fill="#326d96"/>
+<text x="47" y="110" font-size="12" fill="#334155">v3</text>
+<rect x="288" y="100" width="12" height="12" rx="3" fill="#137c72"/>
+<text x="307" y="110" font-size="12" fill="#334155">v4</text>
+<line x1="213.0" x2="213.0" y1="128" y2="1028" stroke="#dbe4eb" stroke-width="1"/>
+<text x="213.0" y="1050" text-anchor="middle" font-size="12" fill="#64748b">0</text>
+<line x1="348.0" x2="348.0" y1="128" y2="1028" stroke="#dbe4eb" stroke-width="1"/>
+<text x="348.0" y="1050" text-anchor="middle" font-size="12" fill="#64748b">0.25</text>
+<line x1="483.0" x2="483.0" y1="128" y2="1028" stroke="#dbe4eb" stroke-width="1"/>
+<text x="483.0" y="1050" text-anchor="middle" font-size="12" fill="#64748b">0.5</text>
+<line x1="618.0" x2="618.0" y1="128" y2="1028" stroke="#dbe4eb" stroke-width="1"/>
+<text x="618.0" y="1050" text-anchor="middle" font-size="12" fill="#64748b">0.75</text>
+<line x1="753.0" x2="753.0" y1="128" y2="1028" stroke="#dbe4eb" stroke-width="1"/>
+<text x="753.0" y="1050" text-anchor="middle" font-size="12" fill="#64748b">1</text>
+<text x="28" y="150" font-size="14" font-weight="600" fill="#334155">Answer relevancy</text>
+<rect x="213" y="136" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="136" width="495.88" height="15" rx="4" fill="#94a3b8"/>
+<text x="717.88" y="148" font-size="12" font-weight="600" fill="#334155">0.9183</text>
+<rect x="213" y="158" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="158" width="406.78" height="15" rx="4" fill="#64748b"/>
+<text x="628.78" y="170" font-size="12" font-weight="600" fill="#334155">0.7533</text>
+<rect x="213" y="180" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="180" width="415.80" height="15" rx="4" fill="#477e9e"/>
+<text x="637.80" y="192" font-size="12" font-weight="600" fill="#334155">0.7700</text>
+<rect x="213" y="202" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="202" width="520.18" height="15" rx="4" fill="#326d96"/>
+<text x="742.18" y="214" font-size="12" font-weight="600" fill="#334155">0.9633</text>
+<rect x="213" y="224" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="224" width="540.00" height="15" rx="4" fill="#137c72"/>
+<text x="762.00" y="236" font-size="12" font-weight="600" fill="#334155">1.0000</text>
+<text x="28" y="295" font-size="14" font-weight="600" fill="#334155">Refusal correctness</text>
+<rect x="213" y="281" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="281" width="486.00" height="15" rx="4" fill="#94a3b8"/>
+<text x="708.00" y="293" font-size="12" font-weight="600" fill="#334155">0.9000</text>
+<rect x="213" y="303" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="303" width="486.00" height="15" rx="4" fill="#64748b"/>
+<text x="708.00" y="315" font-size="12" font-weight="600" fill="#334155">0.9000</text>
+<rect x="213" y="325" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="325" width="486.00" height="15" rx="4" fill="#477e9e"/>
+<text x="708.00" y="337" font-size="12" font-weight="600" fill="#334155">0.9000</text>
+<rect x="213" y="347" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="347" width="486.00" height="15" rx="4" fill="#326d96"/>
+<text x="708.00" y="359" font-size="12" font-weight="600" fill="#334155">0.9000</text>
+<rect x="213" y="369" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="369" width="486.00" height="15" rx="4" fill="#137c72"/>
+<text x="708.00" y="381" font-size="12" font-weight="600" fill="#334155">0.9000</text>
+<text x="28" y="440" font-size="14" font-weight="600" fill="#334155">Faithfulness</text>
+<rect x="213" y="426" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="426" width="476.77" height="15" rx="4" fill="#94a3b8"/>
+<text x="698.77" y="438" font-size="12" font-weight="600" fill="#334155">0.8829</text>
+<rect x="213" y="448" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="448" width="486.00" height="15" rx="4" fill="#64748b"/>
+<text x="708.00" y="460" font-size="12" font-weight="600" fill="#334155">0.9000</text>
+<rect x="213" y="470" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="470" width="510.73" height="15" rx="4" fill="#477e9e"/>
+<text x="732.73" y="482" font-size="12" font-weight="600" fill="#334155">0.9458</text>
+<rect x="213" y="492" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="492" width="497.18" height="15" rx="4" fill="#326d96"/>
+<text x="719.18" y="504" font-size="12" font-weight="600" fill="#334155">0.9207</text>
+<rect x="213" y="514" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="514" width="415.80" height="15" rx="4" fill="#137c72"/>
+<text x="637.80" y="526" font-size="12" font-weight="600" fill="#334155">0.7700</text>
+<text x="28" y="585" font-size="14" font-weight="600" fill="#334155">Contextual precision</text>
+<rect x="213" y="571" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="571" width="459.00" height="15" rx="4" fill="#94a3b8"/>
+<text x="681.00" y="583" font-size="12" font-weight="600" fill="#334155">0.8500</text>
+<rect x="213" y="593" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="593" width="457.49" height="15" rx="4" fill="#64748b"/>
+<text x="679.49" y="605" font-size="12" font-weight="600" fill="#334155">0.8472</text>
+<rect x="213" y="615" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="615" width="457.49" height="15" rx="4" fill="#477e9e"/>
+<text x="679.49" y="627" font-size="12" font-weight="600" fill="#334155">0.8472</text>
+<rect x="213" y="637" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="637" width="457.49" height="15" rx="4" fill="#326d96"/>
+<text x="679.49" y="649" font-size="12" font-weight="600" fill="#334155">0.8472</text>
+<rect x="213" y="659" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="659" width="424.82" height="15" rx="4" fill="#137c72"/>
+<text x="646.82" y="671" font-size="12" font-weight="600" fill="#334155">0.7867</text>
+<text x="28" y="730" font-size="14" font-weight="600" fill="#334155">Contextual recall</text>
+<rect x="213" y="716" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="716" width="378.00" height="15" rx="4" fill="#94a3b8"/>
+<text x="600.00" y="728" font-size="12" font-weight="600" fill="#334155">0.7000</text>
+<rect x="213" y="738" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="738" width="486.00" height="15" rx="4" fill="#64748b"/>
+<text x="708.00" y="750" font-size="12" font-weight="600" fill="#334155">0.9000</text>
+<rect x="213" y="760" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="760" width="486.00" height="15" rx="4" fill="#477e9e"/>
+<text x="708.00" y="772" font-size="12" font-weight="600" fill="#334155">0.9000</text>
+<rect x="213" y="782" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="782" width="540.00" height="15" rx="4" fill="#326d96"/>
+<text x="762.00" y="794" font-size="12" font-weight="600" fill="#334155">1.0000</text>
+<rect x="213" y="804" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="804" width="486.00" height="15" rx="4" fill="#137c72"/>
+<text x="708.00" y="816" font-size="12" font-weight="600" fill="#334155">0.9000</text>
+<text x="28" y="875" font-size="14" font-weight="600" fill="#334155">Correctness</text>
+<rect x="213" y="861" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="861" width="367.20" height="15" rx="4" fill="#94a3b8"/>
+<text x="589.20" y="873" font-size="12" font-weight="600" fill="#334155">0.6800</text>
+<rect x="213" y="883" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="883" width="394.20" height="15" rx="4" fill="#64748b"/>
+<text x="616.20" y="895" font-size="12" font-weight="600" fill="#334155">0.7300</text>
+<rect x="213" y="905" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="905" width="405.00" height="15" rx="4" fill="#477e9e"/>
+<text x="627.00" y="917" font-size="12" font-weight="600" fill="#334155">0.7500</text>
+<rect x="213" y="927" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="927" width="415.80" height="15" rx="4" fill="#326d96"/>
+<text x="637.80" y="939" font-size="12" font-weight="600" fill="#334155">0.7700</text>
+<rect x="213" y="949" width="540" height="15" rx="4" fill="#e7edf2"/>
+<rect x="213" y="949" width="410.40" height="15" rx="4" fill="#137c72"/>
+<text x="632.40" y="961" font-size="12" font-weight="600" fill="#334155">0.7600</text>
+<line x1="591.0" x2="591.0" y1="126" y2="1028" stroke="#b45309" stroke-dasharray="5 4" stroke-width="1.5"/>
+<text x="591.0" y="1023" text-anchor="middle" fill="#92400e" font-size="11">Threshold 0.70</text>
 </g></svg>

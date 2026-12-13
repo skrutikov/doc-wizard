@@ -82,6 +82,7 @@ services:
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-embeddinggemma}
       MIN_SIMILARITY: ${MIN_SIMILARITY:-0.30}
       TOP_K: ${TOP_K:-3}
+      RETRIEVAL_STRATEGY: ${RETRIEVAL_STRATEGY:-dense}
     volumes:
       - knowledge-data:/data/knowledge
     depends_on:

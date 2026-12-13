@@ -37,3 +37,38 @@ Repeat captures with `--repeat 3` if desired. Set `--judge MODEL_TAG` on score t
 Scores use an initial exploratory 0.7 threshold, not a production quality gate. For an answerable question with no retrieval, recall is zero and faithfulness/precision are skipped. Unanswerable cases use refusal correctness rather than inapplicable RAG metrics. Metric errors are distinct from low scores and excluded from means, with counts shown. Latencies are measured in the RAG process, not through HTTP/Nginx, and include model loading; compare warm/cold runs carefully.
 
 Ordinary CI validates reference anchors, capture, score/report logic and judge dependency compatibility without running LLMs. Live evaluation is manual to avoid long CI runs and cloud costs.
+
+## V1: neighbouring-chunk expansion
+
+Use the existing index and the same model digests and judge as the baseline. Run:
+
+```bash
+./evaluation/run.sh capture v1
+./evaluation/run.sh score v1
+python3 -m evaluation.record_run v1 --change "Neighbouring-chunk expansion" --notes "Compare recall, correctness, precision and latency against baseline."
+```
+
+Captures include the actual final expanded context and retrieval roles, as well as the window size and context cap. A neighbouring chunk may score below the seed similarity threshold; it was included for continuity, not because it independently passed the threshold. Compare the original index hash and model digests; different inputs confound the experiment.
+
+## V3: shared follow-up resolution
+
+Capture includes `actual_resolved_question` from the exact generation path, independently of the dataset's reference `resolved_question`. The dataset reference is never passed into RAG. Inspect both fields for the follow-up cases, along with answer, evidence and citation checks. The public API and SSE envelope are unchanged. Run the same full suite with a new run ID `v3`; retain previous reports for later rescoring.
+
+## V4: hybrid retrieval
+
+Use the existing index and the same dataset and judge. Capture records the strategy, BM25/RRF parameters and selected source scores. Compare per-case evidence, refusals, correctness and latency with V3. No new model downloads or reindexing are required.
+
+```bash
+RETRIEVAL_STRATEGY=hybrid ./evaluation/run.sh capture v4
+./evaluation/run.sh score v4
+python3 -m evaluation.record_run v4 --change "Hybrid retrieval: BM25 + reciprocal rank fusion" --notes "Cosine-gated seeds; same context budget and models."
+```
+
+## Selected default
+
+V3 dense retrieval is restored by default; V4 is opt-in. The capture records the active strategy and includes hybrid parameters only in hybrid mode. Use a fresh run ID to verify the selected configuration without overwriting historical measurements:
+
+```bash
+RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v3-final
+./evaluation/run.sh score v3-final
+```

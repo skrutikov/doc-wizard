@@ -52,11 +52,13 @@ async def capture_case(case, rag, by_id):
     first = None
     parts = []
     sources = None
+    resolved = None
     async for event in rag.stream_response(history):
         if isinstance(event, rag.RetrievedSources):
             if sources is not None:
                 raise RuntimeError("Multiple source records")
             sources = event.sources
+            resolved = event.resolved_question
         else:
             if first is None and event:
                 first = time.perf_counter()
@@ -76,6 +78,7 @@ async def capture_case(case, rag, by_id):
         context.append(f"[{source['citation']}] {chunk['title']} (PDF page {chunk['page']})\n{chunk['text']}")
     return {"case": case, "actual_output": answer, "sources": sources,
             "retrieval_context": context, "checks": checks(case, answer, sources),
+            "actual_resolved_question": resolved,
             "first_text_ms": round((first - started) * 1000, 1),
             "total_ms": round(elapsed * 1000, 1)}
 
@@ -120,6 +123,12 @@ async def run(args):
             "models": model_digests, "ollama_client": version("ollama"),
             "rag_source_sha256": hashlib.sha256(Path(rag.__file__).read_bytes()).hexdigest(),
             "top_k": constants.TOP_K, "min_similarity": constants.MIN_SIMILARITY,
+            "neighbor_window": getattr(constants, "NEIGHBOR_WINDOW", 0),
+            "max_context_chunks": getattr(constants, "MAX_CONTEXT_CHUNKS", constants.TOP_K),
+            "retrieval_strategy": rag.RETRIEVAL_STRATEGY,
+            "hybrid_parameters": ({"candidate_depth": rag.CANDIDATE_DEPTH, "rrf_k": rag.RRF_K,
+                                   "bm25_k1": rag.BM25_K1, "bm25_b": rag.BM25_B}
+                                  if rag.RETRIEVAL_STRATEGY == "hybrid" else None),
             "repeat": args.repeat, "cases": rows}
 
 

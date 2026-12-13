@@ -46,3 +46,11 @@ def test_import_report_and_comparison(tmp_path):
     other = {**run, "dataset_sha256": "different"}
     assert "changed evaluation settings: dataset_sha256" in comparison_warning(run, other)
     assert "v1" in render_svg([run])
+
+
+def test_selected_strategy_decision_survives_regeneration():
+    runs = [{**fixture_run(), "id": name} for name in ("v3", "v4")]
+    doc = render_markdown(runs)
+    assert "Selected default: V3 (dense retrieval)" in doc
+    assert "RETRIEVAL_STRATEGY=hybrid" in doc
+    assert "| V4 | Hybrid retrieval | Improve ranking and evidence coverage | Measured |" in doc

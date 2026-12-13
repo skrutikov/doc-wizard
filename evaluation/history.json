@@ -66,5 +66,292 @@
     "repeat": 1,
     "rag_source_sha256": "60017b8951717d74c87b3337e8e2a6303ccbfb6746822108e857d7c073a314c0",
     "captured_at": "2026-12-13T19:02:46.380901+00:00"
+  },
+  {
+    "id": "v1",
+    "date": "2026-12-13",
+    "change": "Neighbouring-chunk expansion",
+    "notes": "Window=1, maximum context chunks=6.",
+    "provenance": "report",
+    "report_sha256": "e191d8d819915e9ce06b52e8d86f0636c22fe52b427e174f1f39e89fabfd57d7",
+    "threshold": 0.7,
+    "metrics": {
+      "answer_relevancy": {
+        "mean": 0.7533,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "refusal_correctness": {
+        "mean": 0.9,
+        "scored": 2,
+        "applicable": 2,
+        "errors": 0
+      },
+      "faithfulness": {
+        "mean": 0.9,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_precision": {
+        "mean": 0.8472,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_recall": {
+        "mean": 0.9,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "correctness": {
+        "mean": 0.73,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      }
+    },
+    "git_commit": "528a680ebfb66fcc65e7d2a0f99e6beb8b67a8b8",
+    "dataset_sha256": "34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544",
+    "index_sha256": "1e439ea5fb393dd7926c926c8288ce3814e1c4007b7461669128d2eaf46df148",
+    "corpus_id": "209fb1cf3c398215e687de4f18f26ae3c8f2c597cc1724daccebd7a78318ea84",
+    "chunk_version": "page-1000-overlap120-v1",
+    "models": {
+      "gemma3:4b": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "embeddinggemma": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1"
+    },
+    "judge": {
+      "model": "qwen2.5:7b",
+      "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+      "temperature": 0,
+      "num_ctx": 8192
+    },
+    "deepeval": "4.3.7",
+    "top_k": 3,
+    "min_similarity": 0.3,
+    "repeat": 1,
+    "neighbor_window": 1,
+    "max_context_chunks": 6,
+    "rag_source_sha256": "ad4b78ffc474b28902c26a58f3e20ba9a940df1ee1af3ef4f45814ab4609732b",
+    "captured_at": "2026-12-13T19:41:45.144588+00:00"
+  },
+  {
+    "id": "v2",
+    "date": "2026-12-13",
+    "change": "Improved generation prompt",
+    "notes": "Concise, complete, grounded synthesis.",
+    "provenance": "report",
+    "report_sha256": "402fff03ad6f2b7a2372db12fbb03aa29b61825c63a4ae7f6efa3c4b4a1135a6",
+    "threshold": 0.7,
+    "metrics": {
+      "answer_relevancy": {
+        "mean": 0.77,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "refusal_correctness": {
+        "mean": 0.9,
+        "scored": 2,
+        "applicable": 2,
+        "errors": 0
+      },
+      "faithfulness": {
+        "mean": 0.9458,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_precision": {
+        "mean": 0.8472,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_recall": {
+        "mean": 0.9,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "correctness": {
+        "mean": 0.75,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      }
+    },
+    "git_commit": "a408efc02a01f1cd334fb251cb3e7b3f387af211",
+    "dataset_sha256": "34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544",
+    "index_sha256": "1e439ea5fb393dd7926c926c8288ce3814e1c4007b7461669128d2eaf46df148",
+    "corpus_id": "209fb1cf3c398215e687de4f18f26ae3c8f2c597cc1724daccebd7a78318ea84",
+    "chunk_version": "page-1000-overlap120-v1",
+    "models": {
+      "gemma3:4b": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "embeddinggemma": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1"
+    },
+    "judge": {
+      "model": "qwen2.5:7b",
+      "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+      "temperature": 0,
+      "num_ctx": 8192
+    },
+    "deepeval": "4.3.7",
+    "top_k": 3,
+    "min_similarity": 0.3,
+    "repeat": 1,
+    "neighbor_window": 1,
+    "max_context_chunks": 6,
+    "rag_source_sha256": "c99668ab034b68942ed7ef044cfec9aaee9264ab2ddfbb54584357e43827c2ad",
+    "captured_at": "2026-12-13T19:54:48.152356+00:00"
+  },
+  {
+    "id": "v3",
+    "date": "2026-12-13",
+    "change": "Shared follow-up resolution",
+    "notes": "Resolved question used for retrieval and generation.",
+    "provenance": "report",
+    "report_sha256": "7a5226b8123ef7673c99ca2445d156869fe4824b390d1bb8003e6f59b6eae8b3",
+    "threshold": 0.7,
+    "metrics": {
+      "answer_relevancy": {
+        "mean": 0.9633,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "refusal_correctness": {
+        "mean": 0.9,
+        "scored": 2,
+        "applicable": 2,
+        "errors": 0
+      },
+      "faithfulness": {
+        "mean": 0.9207,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_precision": {
+        "mean": 0.8472,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_recall": {
+        "mean": 1.0,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "correctness": {
+        "mean": 0.77,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      }
+    },
+    "git_commit": "874a3c6b8355267955acdb6d11f92f6fa7dd332a",
+    "dataset_sha256": "34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544",
+    "index_sha256": "1e439ea5fb393dd7926c926c8288ce3814e1c4007b7461669128d2eaf46df148",
+    "corpus_id": "209fb1cf3c398215e687de4f18f26ae3c8f2c597cc1724daccebd7a78318ea84",
+    "chunk_version": "page-1000-overlap120-v1",
+    "models": {
+      "gemma3:4b": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "embeddinggemma": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1"
+    },
+    "judge": {
+      "model": "qwen2.5:7b",
+      "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+      "temperature": 0,
+      "num_ctx": 8192
+    },
+    "deepeval": "4.3.7",
+    "top_k": 3,
+    "min_similarity": 0.3,
+    "repeat": 1,
+    "neighbor_window": 1,
+    "max_context_chunks": 6,
+    "rag_source_sha256": "245dd890041ddd63a9b63f1e7a270a9388a155425bb550c934ef959a4f97cddc",
+    "captured_at": "2026-12-13T20:04:25.378159+00:00"
+  },
+  {
+    "id": "v4",
+    "date": "2026-12-13",
+    "change": "Hybrid retrieval: BM25 + reciprocal rank fusion",
+    "notes": "Cosine-gated seeds; same context budget and models.",
+    "provenance": "report",
+    "report_sha256": "2cf5869ff785a2dbde5bb0ee6eb8c58dc1bcafe39fe984e9368b67357287f3b0",
+    "threshold": 0.7,
+    "metrics": {
+      "answer_relevancy": {
+        "mean": 1.0,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "refusal_correctness": {
+        "mean": 0.9,
+        "scored": 2,
+        "applicable": 2,
+        "errors": 0
+      },
+      "faithfulness": {
+        "mean": 0.77,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_precision": {
+        "mean": 0.7867,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "contextual_recall": {
+        "mean": 0.9,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      },
+      "correctness": {
+        "mean": 0.76,
+        "scored": 10,
+        "applicable": 10,
+        "errors": 0
+      }
+    },
+    "git_commit": "a961fa048105c0693a694a0ab215d67d8320d9d1",
+    "dataset_sha256": "34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544",
+    "index_sha256": "1e439ea5fb393dd7926c926c8288ce3814e1c4007b7461669128d2eaf46df148",
+    "corpus_id": "209fb1cf3c398215e687de4f18f26ae3c8f2c597cc1724daccebd7a78318ea84",
+    "chunk_version": "page-1000-overlap120-v1",
+    "models": {
+      "gemma3:4b": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "embeddinggemma": "85462619ee721b466c5927d109d4cb765861907d5417b9109caebc4e614679f1"
+    },
+    "judge": {
+      "model": "qwen2.5:7b",
+      "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+      "temperature": 0,
+      "num_ctx": 8192
+    },
+    "deepeval": "4.3.7",
+    "top_k": 3,
+    "min_similarity": 0.3,
+    "repeat": 1,
+    "neighbor_window": 1,
+    "max_context_chunks": 6,
+    "retrieval_strategy": "dense-gated-bm25-rrf-v1",
+    "hybrid_parameters": {
+      "candidate_depth": 20,
+      "rrf_k": 60,
+      "bm25_k1": 1.5,
+      "bm25_b": 0.75
+    },
+    "rag_source_sha256": "d4e590503e069d110151e9d25b82e254fdf11b03f1b02fa40a4cab8824e7d0c7",
+    "captured_at": "2026-12-13T20:18:32.840006+00:00"
   }
 ]
