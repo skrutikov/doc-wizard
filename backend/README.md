@@ -48,3 +48,7 @@ Source records reference one-based PDF page numbers and include cosine scores, n
 The original top three cosine matches must still pass the 0.30 threshold. Keep those matches first, then add immediate preceding/following passages from the same document and PDF checksum, preferring same-page continuation. Deduplicate and cap the default context at six chunks (at most three additional passages with the default top-k). Never expand an empty retrieval or cross a missing PDF page. No re-embedding is required. Each source retains its own cosine score, even below the threshold for an expanded neighbour, and is tagged `retrieval_role: match` or `neighbor`. The retrieval log distinguishes threshold candidates from the final context.
 
 This is an experimental context expansion, not a relevance guarantee: extra text may improve recall or introduce distractors, increase prompt latency, or exceed the model's context capacity with long chat histories. The generation prompt, query rewriting, similarity threshold and model settings are unchanged for V1.
+
+## Generation prompt (V2)
+
+V2 changes only the generation system prompt. It permits grounded synthesis and requested output formats, asks for distinct items and explicit evidence gaps, and discourages tangents and unsupported examples. V1 retrieval, query rewriting, model settings and the index are unchanged. Evaluate on the existing dataset using the same judge before deciding whether to keep the prompt. Missing evidence and mistaken follow-up referents still require separate retrieval/rewrite improvements.
