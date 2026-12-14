@@ -1,0 +1,49 @@
+name: docwizard-llmops
+services:
+  mlflow:
+    image: docwizard-mlflow:3.18.1
+    build: .
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+      - --workers
+      - "1"
+      - --backend-store-uri
+      - sqlite:////data/mlflow.db
+      - --serve-artifacts
+      - --artifacts-destination
+      - /data/artifacts
+      - --allowed-hosts
+      - mlflow:5000,localhost:5002,127.0.0.1:5002,127.0.0.1:5000
+    ports:
+      - "127.0.0.1:5002:5000"
+    volumes:
+      - tracking-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
+  importer:
+    profiles: ["tools"]
+    image: docwizard-mlflow:3.18.1
+    build: .
+    user: "${LLMOPS_UID:-1000}:${LLMOPS_GID:-1000}"
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_ENABLE_TELEMETRY: "false"
+      MLFLOW_HTTP_REQUEST_TIMEOUT: "30"
+      MLFLOW_HTTP_REQUEST_MAX_RETRIES: "2"
+    entrypoint: ["python", "-m", "llmops.track"]
+    volumes:
+      - ../evaluation:/input/evaluation:ro
+    depends_on:
+      mlflow:
+        condition: service_healthy
+volumes:
+  tracking-data:

@@ -32,6 +32,20 @@ jobs:
       - run: python -m pytest -q evaluation/tests
       - run: bash -n evaluation/run.sh
       - run: docker compose -f docker-compose.yml -f evaluation/compose.yml config --quiet
+  llmops:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n llmops/run.sh && python3 -m unittest discover -s llmops/tests
+      - run: docker compose -f llmops/compose.yml config --quiet
+      - run: ./llmops/run.sh up
+      - run: ./llmops/run.sh import && ./llmops/run.sh import
+      - run: docker compose -f llmops/compose.yml run --rm -T --entrypoint python importer -m llmops.smoke
+      - if: failure()
+        run: ./llmops/run.sh logs
+      - if: always()
+        run: docker compose -f llmops/compose.yml down -v
   frontend:
     runs-on: ubuntu-24.04
     steps:
@@ -89,7 +103,7 @@ jobs:
       - run: ansible-playbook -i inventory.example.ini enable-cd.yml --syntax-check
         working-directory: deployment/ansible
   publish:
-    needs: [backend, frontend, docker, infrastructure, evaluation]
+    needs: [backend, frontend, docker, infrastructure, evaluation, llmops]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci-cd')
     runs-on: ubuntu-24.04
     permissions:
