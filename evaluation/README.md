@@ -162,3 +162,32 @@ python3 -m evaluation.record_rescore baseline-judge-v2 v1-judge-v2 v2-judge-v2 v
 ```
 
 Open MLflow's **DocWizard RAG — rescored** experiment in Model training mode. Original runs stay in **DocWizard RAG**. Commit `evaluation/rescores.json` after inspecting it; raw captures and reports remain ignored. Rescore entries retain original capture commit, input checksum, original report checksum, judge identity, evaluator source checksums and scoring timestamp. Capture timings remain historical, not rescoring timings. Calibration reports are not RAG experiments and should not be imported into the tuning history. A stronger judge does not solve ambiguous reference questions or prove general reliability; review disagreements manually and later use independent labelled cases.
+
+## Atomic evaluation protocol (experimental)
+
+The original calibration yielded Qwen 7B: 4/5 checks passed; Qwen 14B: 3/5. Both undervalued a correct RTO/RPO paraphrase, and the 14B judge also undervalued faithful claims. The structured protocol changes the measurement method rather than assuming a larger judge solves it.
+
+```bash
+./evaluation/run.sh calibrate-atomic judge7-atomic --judge qwen2.5:7b
+./evaluation/run.sh calibrate-atomic judge14-atomic --judge qwen2.5:14b
+```
+
+The original `calibrate` command, fixture, metrics and reports remain available. Atomic calibration extends the eight original cases with five new cases (13 total), eight paired checks and eight absolute checks. These are development tests, not an independent benchmark. Compare the original five pairs like-for-like; do not compare raw pass counts across different fixtures.
+
+The versioned rubric in `reference_requirements.json` binds to the original 12 reference questions and expected answers without changing captures. For the atomic protocol:
+
+- Correctness: each reference requirement is judged against the answer as supported (1), partial (0.5), missing (0) or contradicted (0). Coverage is their mean, with a requested Markdown table as one additional binary requirement. Final correctness = coverage × (1 − contradicted factual requirements / factual requirements). Coverage and contradiction counts remain visible. Missing information is not contradiction.
+- Faithfulness: extract distinct atomic claims from the answer with verbatim answer quotes, then judge them against retrieved passages. Score = fully supported claims / extracted claims; partial, missing and contradictory claims count as zero. Extra unsupported claims are penalized here, not confused with missing reference facts. No extracted claims or no retrieved passages yields an undefined score, not automatic 1.
+- Contextual recall: mean reference requirement support in retrieved text (1/0.5/0), excluding format. Empty retrieval scores zero.
+- Refusal correctness: binary explicit abstention AND no substantive answer to the unanswerable question. Mixed refusal plus invented answer scores zero.
+- Answer relevancy and contextual precision retain the original DeepEval implementations and remain judge-dependent.
+
+Ollama receives Pydantic JSON schemas at temperature zero (8192 context, 2048 output tokens). Every requirement/claim support verdict must have the expected ID and verbatim quote(s) from valid input text IDs, except missing verdicts, which must not cite evidence. Quotes are checked for presence, not semantic entailment; the LLM still determines entailment and can omit or misinterpret claims. There is one retry for invalid structured output. Errors remain unscored and fail the run. The report stores per-requirement verdicts, evidence, claim quotes, and protocol/rubric/source hashes. Original answers and retrieval remain byte-identical in the capture; citation markers are ignored only in the evaluator's copy of the answer.
+
+Do not choose a judge or rescore all runs until inspecting calibration. If the atomic judge is satisfactory, first try:
+
+```bash
+./evaluation/run.sh rescore v3 v3-atomic14 --protocol atomic --judge qwen2.5:14b
+```
+
+Use a consistent protocol, rubric and judge digest for all runs. Qwen 7B cannot independently judge the V5c capture because V5c used the same agent model. Record successful rescores using the existing recorder; in MLflow filter by the `evaluator.protocol` parameter to distinguish metric definitions. Atomic and original DeepEval correctness, faithfulness, recall and refusal scores are not interchangeable. The ambiguous SaaS reference and small development dataset remain limitations. No RAG inference code or production dependencies change.

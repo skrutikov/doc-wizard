@@ -60,7 +60,7 @@ def make_test_case(row):
     )
 
 
-def evaluate_row(row, judge):
+def evaluate_row(row, judge, atomic=None):
     metrics = {}
     if not row["case"].get("refusal") and not row["retrieval_context"]:
         metrics["contextual_recall"] = {"score": 0.0, "passed": False, "reason": "No retrieved passages"}
@@ -68,6 +68,8 @@ def evaluate_row(row, judge):
             metrics[name] = {"score": None, "skipped": "No retrieved passages"}
     test_case = make_test_case(row)
     for name, metric in metric_set(judge, row):
+        if atomic is not None and name in ("correctness", "faithfulness", "contextual_recall", REFUSAL):
+            continue
         try:
             # Keep verbose metric output with other diagnostics.
             from contextlib import redirect_stdout
@@ -80,6 +82,9 @@ def evaluate_row(row, judge):
                              "reason": str(metric.reason or "")}
         except Exception as exc:
             metrics[name] = {"score": None, "error": f"{type(exc).__name__}: {exc}"}
+    if atomic is not None:
+        from evaluation.atomic_judge import evaluate_atomic
+        metrics.update(evaluate_atomic(row, atomic))
     return {**row, "metrics": metrics}
 
 
@@ -101,6 +106,7 @@ def main():
     parser.add_argument("capture", type=Path)
     parser.add_argument("--output", type=Path, required=True, help="Write the JSON report directly to this file")
     parser.add_argument("--judge", default=os.getenv("EVAL_JUDGE_MODEL", "qwen2.5:7b"))
+    parser.add_argument("--protocol", choices=("deepeval", "atomic"), default="deepeval")
     parser.add_argument("--source-run", help="Original capture ID when rescoring")
     parser.add_argument("--allow-agent-judge-overlap", action="store_true",
                         help="Explicitly reproduce historical agent/judge overlap")
@@ -122,10 +128,14 @@ def main():
 
     judge = OllamaModel(model=args.judge, base_url=base, temperature=0,
                         generation_kwargs={"num_ctx": 8192})
+    atomic = None
+    if args.protocol == "atomic":
+        from evaluation.atomic_judge import AtomicJudge
+        atomic = AtomicJudge(Client(host=base, timeout=300), args.judge)
     rows = []
     for row in data["cases"]:
         print(f"Score {row['repeat']}: {row['case']['id']}", file=sys.stderr, flush=True)
-        rows.append(evaluate_row(row, judge))
+        rows.append(evaluate_row(row, judge, atomic))
     summary = summarize(rows)
     report = {**data, "judge": {"model": args.judge, "digest": digest, "temperature": 0, "num_ctx": 8192},
               "deepeval": version("deepeval"), "threshold": THRESHOLD,
@@ -136,6 +146,16 @@ def main():
                             "score_source_sha256": sha256(Path(__file__).read_bytes()),
                             "validation_source_sha256": sha256(Path(__file__).with_name("judge_validation.py").read_bytes()),
                             "agent_judge_overlap": "agent" in overlaps}}
+    if atomic is not None:
+        from evaluation import atomic_judge as a
+        report["evaluator"].update(
+            protocol=a.PROTOCOL,
+            atomic_source_sha256=sha256(Path(a.__file__).read_bytes()),
+            rubric_sha256=sha256(a.RUBRIC.read_bytes()),
+            pydantic=version("pydantic"), ollama_client=version("ollama"),
+            max_output=a.MAX_OUTPUT, max_attempts=a.MAX_ATTEMPTS,
+            retained_deepeval_metrics=["answer_relevancy", "contextual_precision"],
+        )
     if args.source_run:
         report["source_run"] = args.source_run
     if data.get("kind") == "judge-calibration":
@@ -144,6 +164,10 @@ def main():
             print(f"Calibration {pair['metric']} {pair['good']} vs {pair['bad']}: "
                   f"{pair['good_score']} / {pair['bad_score']} "
                   f"({'PASS' if pair['passed'] else 'FAIL'})", file=sys.stderr)
+        for check in report["calibration"].get("checks", []):
+            print(f"Calibration {check['metric']} {check['case']}: {check['score']} "
+                  f"(expected {check['min']}..{check['max']}; "
+                  f"{'PASS' if check['passed'] else 'FAIL'})", file=sys.stderr)
     # Never use stdout as a data transport: DeepEval and its dependencies may
     # print progress, ANSI sequences or other messages outside metric.measure().
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")

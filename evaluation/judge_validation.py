@@ -28,7 +28,12 @@ def calibration_results(data, rows):
                   and good - bad + 1e-9 >= pair["min_gap"]
                   and ("max_bad" not in pair or bad <= pair["max_bad"]))
         results.append({**pair, "good_score": good, "bad_score": bad, "passed": passed})
-    return {"passed": all(r["passed"] for r in results), "pairs": results}
+    checks = []
+    for check in data.get("calibration_checks", []):
+        score = scores[check["case"]][check["metric"]].get("score")
+        passed = score is not None and check["min"] - 1e-9 <= score <= check["max"] + 1e-9
+        checks.append({**check, "score": score, "passed": passed})
+    return {"passed": all(r["passed"] for r in results + checks), "pairs": results, "checks": checks}
 
 
 def assert_frozen(capture, report):

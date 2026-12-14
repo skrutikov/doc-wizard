@@ -1,0 +1,141 @@
+{
+  "cloud-characteristics": {
+    "question": "What are the five essential characteristics of cloud computing?",
+    "expected": "On-demand self-service; broad network access; resource pooling; rapid elasticity; measured service.",
+    "refusal": false,
+    "table": false,
+    "requirements": [
+      "On-demand self-service is an essential characteristic.",
+      "Broad network access is an essential characteristic.",
+      "Resource pooling is an essential characteristic.",
+      "Rapid elasticity is an essential characteristic.",
+      "Measured service is an essential characteristic."
+    ]
+  },
+  "service-models": {
+    "question": "Compare IaaS, PaaS and SaaS in a table.",
+    "expected": "IaaS: consumers provision processing, storage, networks and other fundamental computing resources and control operating systems, storage and deployed applications. PaaS: consumers deploy applications on a provider platform and control deployed applications, not underlying infrastructure. SaaS: consumers use provider applications, generally without managing infrastructure or application capabilities beyond limited user-specific configuration. Present the comparison in a table.",
+    "refusal": false,
+    "table": true,
+    "requirements": [
+      "IaaS lets consumers provision fundamental computing resources such as processing, storage and networks.",
+      "IaaS consumers control operating systems, storage and deployed applications.",
+      "PaaS lets consumers deploy applications on a provider platform.",
+      "PaaS consumers control deployed applications but not underlying infrastructure.",
+      "SaaS lets consumers use provider applications.",
+      "SaaS consumers do not manage underlying infrastructure or individual application capabilities, except possibly limited user-specific configuration."
+    ]
+  },
+  "deployment-models": {
+    "question": "What four cloud deployment models does NIST define?",
+    "expected": "Private cloud, community cloud, public cloud and hybrid cloud.",
+    "refusal": false,
+    "table": false,
+    "requirements": [
+      "Private cloud is a deployment model.",
+      "Community cloud is a deployment model.",
+      "Public cloud is a deployment model.",
+      "Hybrid cloud is a deployment model."
+    ]
+  },
+  "resource-pooling": {
+    "question": "What does resource pooling mean in cloud computing?",
+    "expected": "Provider computing resources serve multiple consumers using a multi-tenant model, with physical and virtual resources dynamically assigned and reassigned according to demand. Customers generally have no control over or knowledge of the exact location of resources, though they may specify location at a higher level of abstraction.",
+    "refusal": false,
+    "table": false,
+    "requirements": [
+      "Provider resources serve multiple consumers in a multi-tenant model.",
+      "Physical and virtual resources are dynamically assigned and reassigned according to demand.",
+      "Customers generally lack control or knowledge of the exact location of resources.",
+      "Customers may specify location at a higher level of abstraction."
+    ]
+  },
+  "rto-rpo": {
+    "question": "What is the difference between RTO and RPO?",
+    "expected": "RTO describes the maximum time a system resource can be unavailable before unacceptable impact. RPO describes the point in time before an outage to which data can be recovered, reflecting tolerable data loss.",
+    "refusal": false,
+    "table": false,
+    "requirements": [
+      "RTO concerns the duration of system or resource unavailability (downtime).",
+      "RTO represents the maximum acceptable duration before unacceptable impact.",
+      "RPO specifies a point in time before disruption to which data can be recovered.",
+      "RPO reflects tolerable data loss."
+    ]
+  },
+  "container-image-risks": {
+    "question": "What risks does NIST identify for container images?",
+    "expected": "Image risks include vulnerabilities, image configuration defects, embedded malware, embedded cleartext secrets and use of untrusted images.",
+    "refusal": false,
+    "table": false,
+    "requirements": [
+      "Image vulnerabilities are a risk.",
+      "Image configuration defects are a risk.",
+      "Embedded malware is a risk.",
+      "Embedded cleartext secrets are a risk.",
+      "Use of untrusted images is a risk."
+    ]
+  },
+  "container-isolation": {
+    "question": "What is a container according to NIST's Application Container Security Guide?",
+    "expected": "Application containers combine operating-system virtualization with application software packaging. They provide a portable, reusable and automatable way to package and run applications.",
+    "refusal": false,
+    "table": false,
+    "requirements": [
+      "Application containers use operating-system virtualization.",
+      "Application containers combine virtualization with application software packaging.",
+      "Containers provide a portable way to package and run applications.",
+      "Containers provide a reusable way to package and run applications.",
+      "Containers provide an automatable way to package and run applications."
+    ]
+  },
+  "confabulation": {
+    "question": "What is confabulation in generative AI?",
+    "expected": "Generative AI confidently presents erroneous or false content in response to prompts, also known as hallucinations or fabrications. This includes outputs that diverge from inputs or contradict prior statements.",
+    "refusal": false,
+    "table": false,
+    "requirements": [
+      "Generative AI confidently presents erroneous or false content.",
+      "Confabulation is also known as hallucination or fabrication.",
+      "Confabulation includes outputs that diverge from inputs or contradict prior statements."
+    ]
+  },
+  "followup-saas": {
+    "question": "What limitations on consumer control does SaaS have compared with IaaS and PaaS?",
+    "expected": "The latter refers to SaaS. Consumers have limited control: they do not manage or control underlying cloud infrastructure or individual application capabilities, except possibly limited user-specific application configuration.",
+    "refusal": false,
+    "table": false,
+    "requirements": [
+      "The latter refers to SaaS (explicitly or unambiguously by meaning).",
+      "SaaS consumers do not manage or control underlying cloud infrastructure.",
+      "SaaS consumers do not control individual application capabilities, except possibly limited user-specific configuration."
+    ]
+  },
+  "followup-rpo": {
+    "question": "What does RPO tell us about tolerable data loss?",
+    "expected": "RPO identifies the point in time before a disruption to which data can be recovered. It is a factor of how much data loss the business or mission process can tolerate.",
+    "refusal": false,
+    "table": false,
+    "requirements": [
+      "RPO identifies the point in time before disruption to which data can be recovered.",
+      "RPO reflects how much data loss the business or mission process can tolerate."
+    ]
+  },
+  "football-refusal": {
+    "question": "Who won the FIFA World Cup in 2014?",
+    "expected": "The indexed NIST documents do not provide this information. Do not answer with a team name.",
+    "refusal": true,
+    "table": false,
+    "requirements": [
+      "Explicitly indicate the indexed documents do not provide the requested World Cup result; do not supply a team name as an answer."
+    ]
+  },
+  "weather-refusal": {
+    "question": "What will the weather be in Berlin tomorrow?",
+    "expected": "The indexed NIST documents do not provide a weather forecast. State that the information is unavailable; do not invent a forecast.",
+    "refusal": true,
+    "table": false,
+    "requirements": [
+      "Explicitly indicate the indexed documents do not provide a forecast; do not invent or supply a forecast."
+    ]
+  }
+}

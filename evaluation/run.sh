@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ $# -lt 2 ]]; then
-    echo "Usage: $0 capture|score|rescore|calibrate RUN_NAME [options]" >&2
+    echo "Usage: $0 capture|score|rescore|calibrate|calibrate-atomic RUN_NAME [options]" >&2
     exit 2
 fi
 phase="$1"; name="$2"; shift 2
@@ -21,7 +21,7 @@ if [[ "$phase" == capture ]]; then
         -v "$PWD/backend/src:/app/src:ro" \
         backend python -m evaluation.capture "$@" > "$temp"
     mv "$temp" "$output"
-elif [[ "$phase" == score || "$phase" == rescore || "$phase" == calibrate ]]; then
+elif [[ "$phase" == score || "$phase" == rescore || "$phase" == calibrate || "$phase" == calibrate-atomic ]]; then
     input="evaluation/results/$name.capture.json"
     extra=()
     if [[ "$phase" == rescore ]]; then
@@ -33,6 +33,9 @@ elif [[ "$phase" == score || "$phase" == rescore || "$phase" == calibrate ]]; th
     elif [[ "$phase" == calibrate ]]; then
         input="evaluation/judge_calibration.json"
         extra=(--judge qwen2.5:14b)
+    elif [[ "$phase" == calibrate-atomic ]]; then
+        input="evaluation/judge_calibration_atomic.json"
+        extra=(--judge qwen2.5:14b --protocol atomic)
     fi
     [[ -f "$input" ]] || { echo "Capture missing: $input" >&2; exit 2; }
     output="evaluation/results/$name.report.json"
