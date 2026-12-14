@@ -179,7 +179,11 @@ def export_trace(record):
         live = mlflow.start_span_no_context(
             node.name, span_type=node.kind, parent_span=parent,
             inputs=node.inputs, attributes=node.attributes,
-            experiment_id=experiment_id, start_time_ns=node.started,
+            # Only the root assigns the experiment. Children inherit it from
+            # their parent; MLflow 3.18.1's detached-span provider otherwise
+            # accesses a nonexistent _span attribute on its OTel span.
+            experiment_id=experiment_id if parent is None else None,
+            start_time_ns=node.started,
             tags={"docwizard.source": "live-rag", "docwizard.content": str(CONTENT).lower()}
             if parent is None else None,
         )
