@@ -69,6 +69,57 @@ python3 -m evaluation.record_run v4 --change "Hybrid retrieval: BM25 + reciproca
 V3 dense retrieval is restored by default; V4 is opt-in. The capture records the active strategy and includes hybrid parameters only in hybrid mode. Use a fresh run ID to verify the selected configuration without overwriting historical measurements:
 
 ```bash
-RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v3-final
+RAG_MODE=classic RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v3-final
 ./evaluation/run.sh score v3-final
 ```
+
+## V5: historical bounded agentic retrieval (Pydantic AI)
+
+The V5 commands below document the historical experiment. Use the recorded V5 capture commit from the tuning log to reproduce it; the current code implements V5b/V5c.
+
+The production default remains classic V3. Rebuild the backend once for the new dependency. Use the same generator, embedding model, index, judge and dataset. Enable agentic mode only for the capture container:
+
+```bash
+docker compose build backend
+RAG_MODE=agentic RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v5-smoke --case cloud-characteristics
+./evaluation/run.sh score v5-smoke
+RAG_MODE=agentic RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v5
+./evaluation/run.sh score v5
+python3 -m evaluation.record_run v5 --change "Agentic evidence planning with Pydantic AI" --notes "At most two additional searches, six final passages; same models and judge."
+```
+
+Inspect `agent_trace` for actual decisions, searches, selected sources, fallback rate and planning latency. The trace is local and includes search queries. The capture records the Pydantic AI version and planner source checksum. A fallback is not evidence that agentic retrieval succeeded: compare status, actual context and answers alongside judge scores. The agent has no reference answers or evaluation anchors in its prompt. The 12-question suite is a development benchmark, not an independent holdout. Measure on GPU first, then CPU before enabling in production.
+
+### V5 smoke-test refinement
+
+The first live smoke trace repeated a broad query and rediscovered old passages. Search history is now passed to the planner, seen chunk IDs are excluded before ranking, and repeated/fruitless queries cannot erase the current evidence. `new_chunks` counts distinct newly retrieved passages, not merely returned passages. `completed`, `stalled`, `budget_exhausted`, `fallback` and `skipped` are distinct outcomes. Use a fresh run ID `v5-smoke2` for the next smoke capture; retain the earlier report. The initial V3 retrieval, final generator, model digests and maximum final context remain unchanged.
+
+## V5b: separate evidence selection
+
+V5 repeatedly searched and discarded most newly retrieved passages when its decision budget ended. V5b separates searching from selection. At most two search decisions plus one selection call; no more than six passages reach the unchanged generator.
+
+```bash
+RAG_MODE=agentic RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v5b-smoke --case cloud-characteristics --case service-models --case rto-rpo
+```
+
+Inspect `agent_trace.search_stop`, `selection_status`, `new_chunks`, `new_chunks_used`, actual answers and retrieval context. A successful selection need not include new evidence if it is irrelevant; inspect actual evidence before interpreting that outcome. Compare latency and completeness with V3 and V5. Do not record the smoke run as a full benchmark.
+
+```bash
+RAG_MODE=agentic RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v5b
+./evaluation/run.sh score v5b
+python3 -m evaluation.record_run v5b --change "Separate search planning and evidence selection" --notes "Same model; at most two search decisions and one selector call."
+```
+
+Keep `AGENT_MODEL` unset for this experiment so the same Gemma model is used. It can later be set to another installed Ollama tag for a separate experiment, with the tag and digest captured in agent metadata. If the agent model is also the evaluation judge, disclose the resulting potential evaluator bias. Historical V5 reports are retained; rerun the historical capture commit to reproduce V5 rather than using the current implementation.
+
+## V5c: independent agent model (final experiment)
+
+Use the V5b architecture with Qwen for the planner and selector and keep the Gemma generator unchanged. Pull Qwen once if it is not installed. Use fresh run IDs if the original results already exist.
+
+```bash
+RAG_MODE=agentic AGENT_MODEL=qwen2.5:7b RETRIEVAL_STRATEGY=dense ./evaluation/run.sh capture v5c
+./evaluation/run.sh score v5c
+python3 -m evaluation.record_run v5c --change "Stronger agent model" --notes "Qwen 2.5 7B planner and selector; Gemma 3 4B generator."
+```
+
+The agent and the judge share the same model in this experiment. Keep these results labelled accordingly. The [tuning log](../docs/RAG_TUNING.md) records the final decision: keep V3 classic dense RAG for deployment, retain V5b/V5c for opt-in experiments, and preserve local reports for future independent rescoring. No reindexing or production model change is required.

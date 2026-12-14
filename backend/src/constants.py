@@ -5,9 +5,13 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 OLLAMA_API_SERVER_URL = os.getenv("OLLAMA_API_SERVER_URL", "http://localhost:11434")
 CHAT_MODEL = os.getenv("CHAT_MODEL", "gemma3:4b")
+AGENT_MODEL = os.getenv("AGENT_MODEL") or CHAT_MODEL
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "embeddinggemma")
 MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.30"))
 TOP_K = int(os.getenv("TOP_K", "3"))
+RAG_MODE = os.getenv("RAG_MODE", "classic")
+if RAG_MODE not in ("classic", "agentic"):
+    raise ValueError("RAG_MODE must be classic or agentic")
 RETRIEVAL_STRATEGY = os.getenv("RETRIEVAL_STRATEGY", "dense")
 if RETRIEVAL_STRATEGY not in ("dense", "hybrid"):
     raise ValueError("RETRIEVAL_STRATEGY must be dense or hybrid")

@@ -72,3 +72,23 @@ RETRIEVAL_STRATEGY=dense docker compose up -d backend
 ```
 
 The setting is validated at startup. Dense mode uses the original V3 ranking and does not build the lexical index. Both modes use the same threshold, neighbour expansion, rewrite and generation prompts. No reindexing is required.
+
+## Agentic evidence planning (V5b / V5c)
+
+`RAG_MODE=classic` (default) retains V3. `RAG_MODE=agentic` enables two structured Pydantic AI stages over Ollama's local OpenAI-compatible endpoint. The search planner returns only search/finish and query; a separate evidence selector returns only existing passage IDs. The generator and initial retrieval are unchanged.
+
+At most two planning calls and two additional searches collect up to three previously unseen chunks per search. All candidates remain available (up to twelve), regardless of the planner's search decisions. A separate selection call sees the entire pool and selects one to six distinct IDs. Repeated queries stop the search phase, not final selection. If no new passages were found, the original context is used without a selector call. Invalid decisions, invalid IDs or inference failures fall back to the original context. Empty initial retrieval skips both agents. Final labels are reissued from the actual selected sources.
+
+Both agents default to `CHAT_MODEL`; `AGENT_MODEL` optionally selects an independently installed local model for planning and selection only. Maximum three model calls total, 30 seconds per call and a 90-second overall cancellation scope (synchronous embedding calls can delay cancellation). Larger candidate pools may exceed the local model's effective context window; model context capacity and selection quality still need live validation. Scores of newly retrieved passages refer to their respective search queries, not confidence. The selector may legitimately reject every new passage. Logs include counts, stop reason, selection status and source IDs, not raw queries. No external API is required; the backend includes the pinned Pydantic AI dependency.
+
+The V5c experiment uses Qwen 2.5 7B for planning and selection only; Gemma 3 4B remains the generator. V5c reduced unnecessary searches but did not establish a quality advantage over V3. See the [final tuning decision](../docs/RAG_TUNING.md#agentic-retrieval-decision-v5--v5b--v5c). Classic dense RAG remains the production default.
+
+```bash
+# Optional local experiment (V5c):
+docker compose exec ollama ollama pull qwen2.5:7b
+RAG_MODE=agentic AGENT_MODEL=qwen2.5:7b RETRIEVAL_STRATEGY=dense docker compose up -d --build backend
+# Restore the production defaults:
+RAG_MODE=classic RETRIEVAL_STRATEGY=dense docker compose up -d backend
+```
+
+For V5b, leave `AGENT_MODEL` unset (or set it to `gemma3:4b` with the default generator). The optional Qwen model is not pulled by the normal production startup.

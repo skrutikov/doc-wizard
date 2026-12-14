@@ -83,6 +83,8 @@ services:
       MIN_SIMILARITY: ${MIN_SIMILARITY:-0.30}
       TOP_K: ${TOP_K:-3}
       RETRIEVAL_STRATEGY: ${RETRIEVAL_STRATEGY:-dense}
+      RAG_MODE: ${RAG_MODE:-classic}
+      AGENT_MODEL: ${AGENT_MODEL:-}
     volumes:
       - knowledge-data:/data/knowledge
     depends_on:

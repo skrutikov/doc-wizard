@@ -13,6 +13,9 @@ Track one controlled change at a time against the same NIST dataset and judge.
 | v2 | Improved generation prompt | 0.7700 | 0.9000 | 0.9458 | 0.8472 | 0.9000 | 0.7500 |
 | v3 | Shared follow-up resolution | 0.9633 | 0.9000 | 0.9207 | 0.8472 | 1.0000 | 0.7700 |
 | v4 | Hybrid retrieval: BM25 + reciprocal rank fusion | 1.0000 | 0.9000 | 0.7700 | 0.7867 | 0.9000 | 0.7600 |
+| v5 | Agentic evidence planning with Pydantic AI | 0.9114 | 0.9000 | 0.9468 | 0.8472 | 1.0000 | 0.7400 |
+| v5b | Separate search planning and evidence selection | 0.8950 | 0.9000 | 0.7756 | 0.8083 | 1.0000 | 0.7900 |
+| v5c | Stronger agent model | 0.9400 | 0.9000 | 0.9050 | 0.9306 | 0.9000 | 0.7600 |
 
 Scores are mean judge scores, not percentages of correct answers. The chart shows at most the latest five runs; the table retains every run.
 
@@ -87,6 +90,48 @@ Cosine-gated seeds; same context budget and models.
 - Judge: `qwen2.5:7b`.
 - Neighbour window: 1; context chunk cap: 6.
 
+### v5 — 2026-12-13
+
+Agentic evidence planning with Pydantic AI
+
+Maximum two additional searches; same models and judge.
+
+- Provenance: report.
+- Threshold: 0.70.
+- Metric evaluations: 52; errors: 0.
+- Capture commit: `a5dea96b9fee92fdb6c89db688d64f6eff0af56a`.
+- Dataset SHA-256: `34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544`.
+- Judge: `qwen2.5:7b`.
+- Neighbour window: 1; context chunk cap: 6.
+
+### v5b — 2026-12-13
+
+Separate search planning and evidence selection
+
+Same model; dedicated selector; unchanged LLM call budget.
+
+- Provenance: report.
+- Threshold: 0.70.
+- Metric evaluations: 52; errors: 0.
+- Capture commit: `cb276091e20ec4ec5902d6061e8ef1916ef28154`.
+- Dataset SHA-256: `34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544`.
+- Judge: `qwen2.5:7b`.
+- Neighbour window: 1; context chunk cap: 6.
+
+### v5c — 2026-12-13
+
+Stronger agent model
+
+Qwen 2.5 7B planner and selector; Gemma 3 4B generator.
+
+- Provenance: report.
+- Threshold: 0.70.
+- Metric evaluations: 52; errors: 0.
+- Capture commit: `f8301bf2627ef228d7d872ac919c652ca4281e85`.
+- Dataset SHA-256: `34e531bf52ae449b8ec6ed86dc6ccef8f74bb6d6ffb4570db774734906cb0544`.
+- Judge: `qwen2.5:7b`.
+- Neighbour window: 1; context chunk cap: 6.
+
 ## Retrieval strategy decision
 
 **Selected default: V3 (dense retrieval).** Keep V1 neighbouring-chunk expansion, V2 grounded synthesis prompt and V3 shared follow-up resolution. V4 (hybrid BM25 + RRF) remains available as an opt-in experiment.
@@ -95,7 +140,27 @@ Compared with V3, V4 increased mean answer relevancy from 0.9633 to 1.0000, but 
 
 The decision is provisional: each version has only one run on 12 development questions, and the local judge has produced inconsistent assessments. Historical scores and provenance remain unchanged; this configuration change restores the V3 ranking rather than claiming a new measured improvement.
 
-Use `RETRIEVAL_STRATEGY=dense` (default) or `RETRIEVAL_STRATEGY=hybrid` for future experiments. V5 agentic retrieval should start from dense mode.
+Use `RETRIEVAL_STRATEGY=dense` (default) or `RETRIEVAL_STRATEGY=hybrid` for future experiments. Agentic experiments also start from dense mode.
+
+## Agentic retrieval decision (V5 → V5b → V5c)
+
+V5 recorded 0.7400 correctness versus V3's 0.7700. Nine of ten answerable cases stalled and one exhausted its budget; only one of 39 newly retrieved passages reached generation. V5b separates bounded search decisions from a dedicated final evidence selector. The entire candidate pool remains available, including newly discovered passages.
+
+V5b completed selection in all ten substantive cases, using 16 of 46 new passages after 17 additional searches. It achieved 0.7900 correctness, but faithfulness declined to 0.7756. No planner voluntarily finished searching.
+
+V5c changed only the agent model to Qwen 2.5 7B; Gemma 3 4B remained the generator. All ten substantive planners voluntarily finished: seven without additional retrieval, three after one search. Three selection calls admitted four of nine newly retrieved passages across two questions. Both out-of-scope cases skipped planning. There were no fallbacks.
+
+| Agent outcome | V5 | V5b | V5c |
+|---|---:|---:|---:|
+| Voluntary planner stops (of 10) | 0 | 0 | 10 |
+| Extra searches | 13 | 17 | 3 |
+| New passages retrieved | 39 | 46 | 9 |
+| New passages used | 1 | 16 | 4 |
+| Median total latency, substantive cases (GPU) | 4.89 s | 3.67 s | 2.43 s |
+
+**Final decision: retain V3 classic dense RAG as the production default.** V3's median latency was 2.02 s. V5c improved contextual precision (0.9306 versus 0.8472), but did not improve correctness (0.7600 versus 0.7700), faithfulness (0.9050 versus 0.9207) or contextual recall (0.9000 versus 1.0000). V5b/V5c remain opt-in modes of the same two-stage agentic architecture. No second agent model is required for the CPU-only production deployment.
+
+Limitations: 12 development questions, one capture per version, GPU timings rather than CPU or HTTP measurements. The V5c agent and judge use the same Qwen model and digest; evaluator bias is possible. The cloud-characteristics case names measured service but lacks its actual definition in retrieved context; the smoke answer conflates it with SaaS. The SaaS follow-up loses the intended comparison of consumer control. Judge scores and exact-term checks can disagree with manual review. Preserve raw local captures and reports for independent rescoring; use a larger holdout set before claiming general improvements. Section-aware chunking and parent-document retrieval are candidates for future work, not measured results.
 
 ## Experiment roadmap
 
@@ -105,7 +170,9 @@ Use `RETRIEVAL_STRATEGY=dense` (default) or `RETRIEVAL_STRATEGY=hybrid` for futu
 | V2 | Explicitly permit synthesis in the generation prompt | Improve correctness | Measured |
 | V3 | Pass the resolved follow-up question to generation | Improve follow-up correctness | Measured |
 | V4 | Hybrid retrieval | Improve ranking and evidence coverage | Measured |
-| V5 | Agentic RAG | Measure whether adaptive retrieval helps | Planned |
+| V5 | Agentic RAG | Measure whether adaptive retrieval helps | Measured |
+| V5b | Separate search planning and evidence selection | Use useful new evidence within the same call budget | Measured |
+| V5c | Qwen 2.5 7B planner and selector | Reduce unnecessary searches and improve selection | Measured |
 
 These are hypotheses, not measured improvements. Run the same evaluation after each change.
 
