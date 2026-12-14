@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ $# -lt 2 ]]; then
-    echo "Usage: $0 capture|score RUN_NAME [options]" >&2
+    echo "Usage: $0 capture|score|rescore|calibrate RUN_NAME [options]" >&2
     exit 2
 fi
 phase="$1"; name="$2"; shift 2
@@ -21,8 +21,20 @@ if [[ "$phase" == capture ]]; then
         -v "$PWD/backend/src:/app/src:ro" \
         backend python -m evaluation.capture "$@" > "$temp"
     mv "$temp" "$output"
-elif [[ "$phase" == score ]]; then
-    [[ -f "evaluation/results/$name.capture.json" ]] || { echo "Capture missing; run capture first" >&2; exit 2; }
+elif [[ "$phase" == score || "$phase" == rescore || "$phase" == calibrate ]]; then
+    input="evaluation/results/$name.capture.json"
+    extra=()
+    if [[ "$phase" == rescore ]]; then
+        source="$name"
+        [[ $# -ge 1 ]] || { echo "Usage: $0 rescore SOURCE_RUN NEW_RUN [--judge MODEL]" >&2; exit 2; }
+        name="$1"; shift
+        [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ && "$name" != "$source" ]] || { echo "Use a fresh destination run name" >&2; exit 2; }
+        extra=(--source-run "$source" --judge qwen2.5:14b)
+    elif [[ "$phase" == calibrate ]]; then
+        input="evaluation/judge_calibration.json"
+        extra=(--judge qwen2.5:14b)
+    fi
+    [[ -f "$input" ]] || { echo "Capture missing: $input" >&2; exit 2; }
     output="evaluation/results/$name.report.json"
     [[ ! -e "$output" ]] || { echo "Report already exists: $output" >&2; exit 2; }
     temp="$(mktemp evaluation/results/.report.XXXXXX)"
@@ -33,7 +45,7 @@ elif [[ "$phase" == score ]]; then
     # terminal; only the Python JSON writer can populate the report file.
     docker compose -f docker-compose.yml -f evaluation/compose.yml run --rm --no-deps -T --build \
         -v "$PWD/$temp:/tmp/docwizard-report.json:rw" judge \
-        python -m evaluation.score "/app/evaluation/results/$name.capture.json" "$@" \
+        python -m evaluation.score "/app/$input" "${extra[@]}" "$@" \
         --output /tmp/docwizard-report.json || status=$?
     if [[ "$status" == 0 || "$status" == 2 ]] && [[ -s "$temp" ]] &&
         python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert "summary" in d and "cases" in d' "$temp"; then
@@ -42,7 +54,7 @@ elif [[ "$phase" == score ]]; then
         echo "Invalid JSON report" >&2; exit 1
     fi
     if [[ "$status" != 0 ]]; then
-        echo "Scoring failed or has metric errors (exit $status). Inspect the report if present." >&2
+        echo "Scoring failed, has metric errors, or calibration failed (exit $status). Inspect the report if present." >&2
         exit "$status"
     fi
 else

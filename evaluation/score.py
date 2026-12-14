@@ -1,5 +1,7 @@
 """Score frozen captures with DeepEval; do not run the RAG model again."""
 import argparse
+from datetime import datetime, timezone
+from evaluation.judge_validation import sha256, model_overlap, calibration_results
 import json
 import os
 import sys
@@ -99,17 +101,25 @@ def main():
     parser.add_argument("capture", type=Path)
     parser.add_argument("--output", type=Path, required=True, help="Write the JSON report directly to this file")
     parser.add_argument("--judge", default=os.getenv("EVAL_JUDGE_MODEL", "qwen2.5:7b"))
+    parser.add_argument("--source-run", help="Original capture ID when rescoring")
+    parser.add_argument("--allow-agent-judge-overlap", action="store_true",
+                        help="Explicitly reproduce historical agent/judge overlap")
     args = parser.parse_args()
     from ollama import Client
     from deepeval.models import OllamaModel
     base = os.getenv("OLLAMA_API_SERVER_URL", "http://ollama:11434")
-    data = json.loads(args.capture.read_text(encoding="utf-8"))
+    raw_capture = args.capture.read_bytes()
+    data = json.loads(raw_capture)
     models = Client(host=base).list().models
     digest = next((m.digest for m in models if m.model in (args.judge, args.judge + ":latest")), None)
     if not digest:
         raise SystemExit(f"Judge model {args.judge} not installed; pull it first")
-    if args.judge in data["models"] or digest in data["models"].values():
+    overlaps = model_overlap(data, args.judge, digest)
+    if "generation-or-embedding" in overlaps:
         raise SystemExit("Use a judge different from the RAG models")
+    if "agent" in overlaps and not args.allow_agent_judge_overlap:
+        raise SystemExit("Judge equals the agent model; choose another judge or explicitly allow overlap")
+
     judge = OllamaModel(model=args.judge, base_url=base, temperature=0,
                         generation_kwargs={"num_ctx": 8192})
     rows = []
@@ -119,13 +129,27 @@ def main():
     summary = summarize(rows)
     report = {**data, "judge": {"model": args.judge, "digest": digest, "temperature": 0, "num_ctx": 8192},
               "deepeval": version("deepeval"), "threshold": THRESHOLD,
-              "cases": rows, "summary": summary}
+              "cases": rows, "summary": summary,
+              "capture_sha256": sha256(raw_capture),
+              "scored_at": datetime.now(timezone.utc).isoformat(),
+              "evaluator": {"protocol": "deepeval-original-metrics-v1",
+                            "score_source_sha256": sha256(Path(__file__).read_bytes()),
+                            "validation_source_sha256": sha256(Path(__file__).with_name("judge_validation.py").read_bytes()),
+                            "agent_judge_overlap": "agent" in overlaps}}
+    if args.source_run:
+        report["source_run"] = args.source_run
+    if data.get("kind") == "judge-calibration":
+        report["calibration"] = calibration_results(data, rows)
+        for pair in report["calibration"]["pairs"]:
+            print(f"Calibration {pair['metric']} {pair['good']} vs {pair['bad']}: "
+                  f"{pair['good_score']} / {pair['bad_score']} "
+                  f"({'PASS' if pair['passed'] else 'FAIL'})", file=sys.stderr)
     # Never use stdout as a data transport: DeepEval and its dependencies may
     # print progress, ANSI sequences or other messages outside metric.measure().
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     for name, result in summary.items():
         print(f"{name}: {result['mean']} ({result['scored']}/{result['applicable']} scored, {result['errors']} errors)", file=sys.stderr)
-    if any(m["errors"] for m in summary.values()):
+    if any(m["errors"] for m in summary.values()) or not report.get("calibration", {}).get("passed", True):
         raise SystemExit(2)
 
 

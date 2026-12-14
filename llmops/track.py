@@ -112,7 +112,8 @@ def parameters(entry):
     fields = ("git_commit", "dataset_sha256", "index_sha256", "corpus_id", "chunk_version",
               "models", "judge", "deepeval", "top_k", "min_similarity", "repeat",
               "neighbor_window", "max_context_chunks", "retrieval_strategy", "hybrid_parameters",
-              "rag_source_sha256", "rag_mode", "agent_parameters", "threshold", "report_sha256")
+              "rag_source_sha256", "rag_mode", "agent_parameters", "threshold", "report_sha256",
+              "source_run", "source_report_sha256", "capture_sha256", "scored_at", "evaluator")
     return dict(flatten({key: entry[key] for key in fields if key in entry}))
 
 
@@ -169,10 +170,16 @@ def import_entry(client, experiment_id, entry, report=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--history", type=Path, default=HISTORY)
+    parser.add_argument("--rescores", action="store_true", help="Import the separate rescoring ledger")
     parser.add_argument("--run", action="append", help="Import only this recorded run ID; repeatable")
     parser.add_argument("--with-reports", action="store_true", help="Include local reports when checksum-verified")
     args = parser.parse_args()
+    if args.rescores:
+        args.history = args.history.with_name("rescores.json")
     entries = json.loads(args.history.read_text(encoding="utf-8"))
+    if not entries:
+        print("No recorded runs to import")
+        return
     names = [e["id"] for e in entries]
     if len(names) != len(set(names)):
         raise ValueError("Duplicate run ID in history")
@@ -189,8 +196,9 @@ def main():
         prepared.append((entry, report))
     from mlflow import MlflowClient
     client = MlflowClient(tracking_uri="http://mlflow:5000")
-    experiment = client.get_experiment_by_name(EXPERIMENT)
-    experiment_id = experiment.experiment_id if experiment else client.create_experiment(EXPERIMENT)
+    experiment_name = EXPERIMENT + " — rescored" if args.rescores else EXPERIMENT
+    experiment = client.get_experiment_by_name(experiment_name)
+    experiment_id = experiment.experiment_id if experiment else client.create_experiment(experiment_name)
     for entry, report in prepared:
         import_entry(client, experiment_id, entry, report)
 

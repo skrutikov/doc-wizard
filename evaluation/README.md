@@ -127,3 +127,38 @@ The agent and the judge share the same model in this experiment. Keep these resu
 ## MLflow tracking
 
 Once a run is recorded in `evaluation/history.json`, import it into the optional local tracking service using `./llmops/run.sh import --run NAME --with-reports`. See [LLMOps instructions](../llmops/README.md). Capture and scoring remain independent of tracking, so an unavailable MLflow server cannot invalidate a completed evaluation.
+
+## Evaluation V2: judge calibration and frozen-capture rescoring
+
+The original eight scores, captures and tuning log remain intact. Qwen 2.5 14B is a candidate for an improved judge, not a validated replacement. The 14B and 7B models are from the same family; different digests remove exact model overlap, not all potential bias. DeepEval metric definitions, threshold, temperature and context settings are unchanged. The larger model may require partial CPU offloading. Run on the local GPU machine, not the VPS.
+
+```bash
+docker compose exec ollama ollama pull qwen2.5:14b
+./evaluation/run.sh calibrate judge7-calibration --judge qwen2.5:7b
+./evaluation/run.sh calibrate judge14-calibration
+```
+
+Calibration runs eight synthetic answer/context cases, with five predeclared paired checks for missing/duplicate facts, swapped RTO/RPO, unsupported claims, incomplete retrieval and inappropriate answers to unanswerable questions. These are development sanity checks, not a statistically independent judge benchmark. Failure returns exit code 2 but preserves the report. Inspect both reports before choosing a judge. The cloud pair tests relative scoring, not a hard fail for a partially correct list. No inference or historical scores are changed by calibration.
+
+When satisfied, first rescore V3 and inspect its per-case reasons:
+
+```bash
+./evaluation/run.sh rescore v3 v3-judge-v2
+```
+
+The rescore command defaults to Qwen 2.5 14B; use `--judge MODEL` to override. It accepts a source capture and a new report name, without running retrieval or generation. No original report is overwritten. For new scoring, generation/embedding model overlap is forbidden and exact agent overlap requires an explicit `--allow-agent-judge-overlap` for historical reproduction only.
+
+```bash
+for run in baseline v1 v2 v4 v5 v5b v5c; do
+  ./evaluation/run.sh rescore "$run" "$run-judge-v2" || break
+done
+```
+
+Record only successful, inspected reports. The recorder requires the original capture and original checksum-matching report, verifies frozen case content and provenance against both reports, and writes a separate ledger:
+
+```bash
+python3 -m evaluation.record_rescore baseline-judge-v2 v1-judge-v2 v2-judge-v2 v3-judge-v2 v4-judge-v2 v5-judge-v2 v5b-judge-v2 v5c-judge-v2
+./llmops/run.sh import --rescores --with-reports
+```
+
+Open MLflow's **DocWizard RAG — rescored** experiment in Model training mode. Original runs stay in **DocWizard RAG**. Commit `evaluation/rescores.json` after inspecting it; raw captures and reports remain ignored. Rescore entries retain original capture commit, input checksum, original report checksum, judge identity, evaluator source checksums and scoring timestamp. Capture timings remain historical, not rescoring timings. Calibration reports are not RAG experiments and should not be imported into the tuning history. A stronger judge does not solve ambiguous reference questions or prove general reliability; review disagreements manually and later use independent labelled cases.

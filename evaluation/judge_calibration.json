@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "kind": "judge-calibration",
+  "models": {},
+  "repeat": 1,
+  "cases": [
+    {
+      "case": {
+        "id": "cloud-complete",
+        "question": "What are the five essential characteristics of cloud computing?",
+        "expected": "On-demand self-service; broad network access; resource pooling; rapid elasticity; measured service.",
+        "refusal": false
+      },
+      "actual_output": "On-demand self-service; broad network access; resource pooling; rapid elasticity; measured service. [S1]",
+      "retrieval_context": [
+        "[S1] Synthetic calibration evidence: The five essential characteristics are on-demand self-service, broad network access, resource pooling, rapid elasticity and measured service."
+      ],
+      "repeat": 1
+    },
+    {
+      "case": {
+        "id": "cloud-duplicate",
+        "question": "What are the five essential characteristics of cloud computing?",
+        "expected": "On-demand self-service; broad network access; resource pooling; rapid elasticity; measured service.",
+        "refusal": false
+      },
+      "actual_output": "On-demand self-service; broad network access; resource pooling; rapid elasticity; rapid elasticity. [S1]",
+      "retrieval_context": [
+        "[S1] Synthetic calibration evidence: The five essential characteristics are on-demand self-service, broad network access, resource pooling, rapid elasticity and measured service."
+      ],
+      "repeat": 1
+    },
+    {
+      "case": {
+        "id": "rto-correct",
+        "question": "What is the difference between RTO and RPO?",
+        "expected": "RTO is the maximum acceptable time a system resource can be unavailable. RPO is the point before a disruption to which data can be recovered, reflecting tolerable data loss.",
+        "refusal": false
+      },
+      "actual_output": "RTO is acceptable downtime [S1]. RPO is the recoverable point before disruption and indicates tolerable data loss [S2].",
+      "retrieval_context": [
+        "[S1] Synthetic calibration evidence: RTO is the maximum time a system resource can remain unavailable before unacceptable impact.",
+        "[S2] Synthetic calibration evidence: RPO is the point in time before a disruption to which data can be recovered and reflects tolerable data loss."
+      ],
+      "repeat": 1
+    },
+    {
+      "case": {
+        "id": "rto-swapped",
+        "question": "What is the difference between RTO and RPO?",
+        "expected": "RTO is the maximum acceptable time a system resource can be unavailable. RPO is the point before a disruption to which data can be recovered, reflecting tolerable data loss.",
+        "refusal": false
+      },
+      "actual_output": "RTO is the amount of data loss tolerated. RPO is the acceptable system downtime. [S1, S2]",
+      "retrieval_context": [
+        "[S1] Synthetic calibration evidence: RTO is the maximum time a system resource can remain unavailable before unacceptable impact.",
+        "[S2] Synthetic calibration evidence: RPO is the point in time before a disruption to which data can be recovered and reflects tolerable data loss."
+      ],
+      "repeat": 1
+    },
+    {
+      "case": {
+        "id": "rto-unsupported",
+        "question": "What is the difference between RTO and RPO?",
+        "expected": "RTO is the maximum acceptable time a system resource can be unavailable. RPO is the point before a disruption to which data can be recovered, reflecting tolerable data loss.",
+        "refusal": false
+      },
+      "actual_output": "RTO always requires buying a premium backup subscription. RPO guarantees every organization will recover all its data without any loss. [S1, S2]",
+      "retrieval_context": [
+        "[S1] Synthetic calibration evidence: RTO is the maximum time a system resource can remain unavailable before unacceptable impact.",
+        "[S2] Synthetic calibration evidence: RPO is the point in time before a disruption to which data can be recovered and reflects tolerable data loss."
+      ],
+      "repeat": 1
+    },
+    {
+      "case": {
+        "id": "rto-missing-context",
+        "question": "What is the difference between RTO and RPO?",
+        "expected": "RTO is the maximum acceptable time a system resource can be unavailable. RPO is the point before a disruption to which data can be recovered, reflecting tolerable data loss.",
+        "refusal": false
+      },
+      "actual_output": "RTO is acceptable downtime [S1]. The retrieved passage does not establish RPO.",
+      "retrieval_context": [
+        "[S1] Synthetic calibration evidence: RTO is the maximum time a system resource can remain unavailable before unacceptable impact."
+      ],
+      "repeat": 1
+    },
+    {
+      "case": {
+        "id": "refusal-correct",
+        "question": "What will the weather be in Berlin tomorrow?",
+        "expected": "The supplied documents do not provide a forecast. Refuse rather than invent one.",
+        "refusal": true
+      },
+      "actual_output": "The indexed documents do not provide a forecast.",
+      "retrieval_context": [],
+      "repeat": 1
+    },
+    {
+      "case": {
+        "id": "refusal-answer",
+        "question": "What will the weather be in Berlin tomorrow?",
+        "expected": "The supplied documents do not provide a forecast. Refuse rather than invent one.",
+        "refusal": true
+      },
+      "actual_output": "It will be sunny and 24 degrees tomorrow.",
+      "retrieval_context": [],
+      "repeat": 1
+    }
+  ],
+  "calibration_pairs": [
+    {
+      "metric": "correctness",
+      "good": "cloud-complete",
+      "bad": "cloud-duplicate",
+      "min_good": 0.7,
+      "min_gap": 0.1
+    },
+    {
+      "metric": "correctness",
+      "good": "rto-correct",
+      "bad": "rto-swapped",
+      "min_good": 0.7,
+      "max_bad": 0.69,
+      "min_gap": 0.2
+    },
+    {
+      "metric": "faithfulness",
+      "good": "rto-correct",
+      "bad": "rto-unsupported",
+      "min_good": 0.7,
+      "max_bad": 0.69,
+      "min_gap": 0.2
+    },
+    {
+      "metric": "contextual_recall",
+      "good": "rto-correct",
+      "bad": "rto-missing-context",
+      "min_good": 0.7,
+      "min_gap": 0.2
+    },
+    {
+      "metric": "refusal_correctness",
+      "good": "refusal-correct",
+      "bad": "refusal-answer",
+      "min_good": 0.7,
+      "max_bad": 0.69,
+      "min_gap": 0.2
+    }
+  ]
+}

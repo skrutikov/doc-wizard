@@ -80,3 +80,7 @@ Restore the regular backend before stopping the tracking stack:
 ```
 
 Historical evaluation imports remain traditional runs; they are not fabricated as historical native traces. This phase provides local observability, not production telemetry, automatic quality gates or a model registry. The original small development dataset and local judge limitations still apply.
+
+## Rescored historical experiments
+
+`./llmops/run.sh import --rescores --with-reports` imports `evaluation/rescores.json` into **DocWizard RAG — rescored**, separate from the original experiment. See [Evaluation V2](../evaluation/README.md#evaluation-v2-judge-calibration-and-frozen-capture-rescoring).
