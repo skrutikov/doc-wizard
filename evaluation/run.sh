@@ -24,18 +24,34 @@ if [[ "$phase" == capture ]]; then
 elif [[ "$phase" == score || "$phase" == rescore || "$phase" == calibrate || "$phase" == calibrate-atomic ]]; then
     input="evaluation/results/$name.capture.json"
     extra=()
+    secret_env=()
+    default_judge=qwen2.5:14b
+    provider=ollama
+    previous=""
+    for arg in "$@"; do
+        if [[ "$previous" == --provider ]]; then provider="$arg"; fi
+        if [[ "$arg" == --provider=* ]]; then provider="${arg#--provider=}"; fi
+        previous="$arg"
+    done
+    if [[ "$provider" == openai ]]; then
+        default_judge=gpt-6.3-astra
+        secret_env=(-e OPENAI_API_KEY)
+    fi
     if [[ "$phase" == rescore ]]; then
         source="$name"
         [[ $# -ge 1 ]] || { echo "Usage: $0 rescore SOURCE_RUN NEW_RUN [--judge MODEL]" >&2; exit 2; }
         name="$1"; shift
         [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ && "$name" != "$source" ]] || { echo "Use a fresh destination run name" >&2; exit 2; }
-        extra=(--source-run "$source" --judge qwen2.5:14b)
+        extra=(--source-run "$source" --judge "$default_judge")
     elif [[ "$phase" == calibrate ]]; then
         input="evaluation/judge_calibration.json"
-        extra=(--judge qwen2.5:14b)
+        extra=(--judge "$default_judge")
     elif [[ "$phase" == calibrate-atomic ]]; then
         input="evaluation/judge_calibration_atomic.json"
-        extra=(--judge qwen2.5:14b --protocol atomic)
+        extra=(--judge "$default_judge" --protocol atomic)
+    fi
+    if [[ "$provider" == openai && -z "${OPENAI_API_KEY:-}" ]]; then
+        echo "Set OPENAI_API_KEY before selecting OpenAI" >&2; exit 2
     fi
     [[ -f "$input" ]] || { echo "Capture missing: $input" >&2; exit 2; }
     output="evaluation/results/$name.report.json"
@@ -47,7 +63,7 @@ elif [[ "$phase" == score || "$phase" == rescore || "$phase" == calibrate || "$p
     # Mount a dedicated writable temporary file. Console output stays on the
     # terminal; only the Python JSON writer can populate the report file.
     docker compose -f docker-compose.yml -f evaluation/compose.yml run --rm --no-deps -T --build \
-        -v "$PWD/$temp:/tmp/docwizard-report.json:rw" judge \
+        "${secret_env[@]}" -v "$PWD/$temp:/tmp/docwizard-report.json:rw" judge \
         python -m evaluation.score "/app/$input" "${extra[@]}" "$@" \
         --output /tmp/docwizard-report.json || status=$?
     if [[ "$status" == 0 || "$status" == 2 ]] && [[ -s "$temp" ]] &&

@@ -32,6 +32,10 @@ def record_entry(original, name, results):
     entry = from_report(name, new_path, original["change"], "Rescored frozen capture: " + original["id"])
     entry.update(source_run=original["id"], source_report_sha256=original["report_sha256"],
                  capture_sha256=new["capture_sha256"], scored_at=new["scored_at"], evaluator=new["evaluator"])
+    if "judge_usage" in new:
+        if new["judge_usage"].get("unknown_usage") or new["judge_usage"].get("stop_reason"):
+            raise ValueError("Incomplete cloud judge usage or budget stop")
+        entry["judge_usage"] = new["judge_usage"]
     if any(entry["metrics"].get(k, {}).get("applicable") != v["applicable"]
            for k, v in original["metrics"].items()):
         raise ValueError("Metric coverage changed")

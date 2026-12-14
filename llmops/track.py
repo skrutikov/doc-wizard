@@ -71,6 +71,10 @@ def recorded_metrics(entry):
 def report_metrics(report):
     """Additional observations from the original capture, not recomputed judge scores."""
     values = {}
+    for field in ("requests", "responses", "input_tokens", "cached_input_tokens", "output_tokens",
+                  "reasoning_tokens", "estimated_cost_usd"):
+        if field in report.get("judge_usage", {}):
+            values[f"judge_usage.{field}"] = report["judge_usage"][field]
     substantive = [row for row in report["cases"] if not row["case"].get("refusal")]
     for field in ("total_ms", "first_text_ms"):
         samples = [row[field] for row in substantive if row.get(field) is not None]

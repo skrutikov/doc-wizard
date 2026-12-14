@@ -191,3 +191,27 @@ Do not choose a judge or rescore all runs until inspecting calibration. If the a
 ```
 
 Use a consistent protocol, rubric and judge digest for all runs. Qwen 7B cannot independently judge the V5c capture because V5c used the same agent model. Record successful rescores using the existing recorder; in MLflow filter by the `evaluator.protocol` parameter to distinguish metric definitions. Atomic and original DeepEval correctness, faithfulness, recall and refusal scores are not interchangeable. The ambiguous SaaS reference and small development dataset remain limitations. No RAG inference code or production dependencies change.
+
+## OpenAI judge (optional, paid offline evaluation)
+
+Both protocols can use the same OpenAI Responses API adapter. The local Ollama default, RAG inference, retrieval and Contabo deployment are unchanged. This sends evaluation questions, expected answers, generated answers and retrieved passages to OpenAI. Use only material authorized for external processing. The bundled public NIST corpus and synthetic calibration examples are suitable; do not assume future uploaded documents are. Requests use `store=false`, which is not a guarantee of zero provider retention.
+
+Set OPENAI_API_KEY in your local shell environment using a secret manager or silent shell input. Create a key at https://platform.openai.com/api-keys. Do not commit credentials.
+
+```bash
+./evaluation/run.sh calibrate astra-deepeval --provider openai
+./evaluation/run.sh calibrate-atomic astra-atomic --provider openai
+```
+
+Run the first calibration and inspect its report before running the second. Default OpenAI judge is `gpt-6.3-astra`, medium reasoning; override with `--judge MODEL --reasoning-effort high`. Each command defaults to 200 requests, 4096 maximum output tokens per request (includes reasoning), and a USD 10 estimated run budget. Override with `--max-calls`, `--max-output-tokens`, `--max-usd`. Limits are per command, not across the whole account. An approximate conservative input-token bound and maximum output allowance are checked before each request. SDK automatic retries are disabled; the atomic validation retry is counted as another request. A transport/API failure with uncertain usage stops further calls. Estimates use standard short-context rates ($8 input/$40 output per million tokens, as of 2026-12-14), charging cached inputs as uncached. They are not hard billing guarantees or invoice totals. Unknown model pricing requires explicit `--input-price` and `--output-price` in USD per million tokens. See [model pricing](https://developers.openai.com/api/docs/models/gpt-6.3-astra).
+
+Reports include request count, reported input/output/cached/reasoning tokens, estimated USD cost, returned model IDs, provider, reasoning effort and configured limits. Reasoning tokens are already part of output tokens. Cloud IDs have no local digest; the model alias is not an immutable snapshot. The DeepEval custom model adapter and atomic judge share one usage counter. DeepEval numerical scoring may differ from its native provider wrapper (e.g. unavailable token logprobs); the original metric prompts are retained. The API key is passed only to the explicitly selected cloud judge container.
+
+After reviewing successful calibration, rescore a frozen capture, e.g.:
+
+```bash
+./evaluation/run.sh rescore v3 v3-astra --provider openai
+# Or --protocol atomic if that protocol calibrates better.
+```
+
+Record and import successful rescores as above. MLflow includes judge provenance and usage metrics when the report is imported with `--with-reports`. Calibration and failed reports stay local. Tests mock API responses and do not spend credits. Live account access, actual API cost and calibration reliability must be verified by a local run.

@@ -126,8 +126,9 @@ def numbered(items):
 
 
 class AtomicJudge:
-    def __init__(self, client, model):
+    def __init__(self, client, model, gateway=None):
         self.client, self.model = client, model
+        self.gateway = gateway
         self.rubric = json.loads(RUBRIC.read_text(encoding="utf-8"))
 
     def ask(self, schema, task, data, validate):
@@ -135,13 +136,15 @@ class AtomicJudge:
         user = task + "\nINPUT JSON:\n" + payload
         error = None
         for attempt in range(MAX_ATTEMPTS):
-            response = self.client.chat(
-                model=self.model, stream=False, format=schema.model_json_schema(),
-                messages=[{"role": "system", "content": SYSTEM},
-                          {"role": "user", "content": user}],
-                options={"temperature": 0, "num_ctx": CONTEXT_SIZE, "num_predict": MAX_OUTPUT},
-            )
+            messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
             try:
+                if self.gateway is not None:
+                    return validate(self.gateway.complete(messages, schema))
+                response = self.client.chat(
+                    model=self.model, stream=False, format=schema.model_json_schema(),
+                    messages=messages,
+                    options={"temperature": 0, "num_ctx": CONTEXT_SIZE, "num_predict": MAX_OUTPUT},
+                )
                 if response.done_reason == "length":
                     raise ValueError("Structured response truncated")
                 return validate(schema.model_validate_json(response.message.content))

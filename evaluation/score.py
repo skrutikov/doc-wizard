@@ -105,39 +105,62 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
     parser.add_argument("--output", type=Path, required=True, help="Write the JSON report directly to this file")
-    parser.add_argument("--judge", default=os.getenv("EVAL_JUDGE_MODEL", "qwen2.5:7b"))
+    parser.add_argument("--provider", choices=("ollama", "openai"), default="ollama")
+    parser.add_argument("--judge", default=None)
+    parser.add_argument("--reasoning-effort", choices=("low", "medium", "high", "xhigh", "max"), default="medium")
+    parser.add_argument("--max-usd", type=float, default=10.0)
+    parser.add_argument("--max-calls", type=int, default=200)
+    parser.add_argument("--max-output-tokens", type=int, default=4096)
+    parser.add_argument("--input-price", type=float, help="Override USD per million input tokens")
+    parser.add_argument("--output-price", type=float, help="Override USD per million output tokens")
     parser.add_argument("--protocol", choices=("deepeval", "atomic"), default="deepeval")
     parser.add_argument("--source-run", help="Original capture ID when rescoring")
     parser.add_argument("--allow-agent-judge-overlap", action="store_true",
                         help="Explicitly reproduce historical agent/judge overlap")
     args = parser.parse_args()
-    from ollama import Client
-    from deepeval.models import OllamaModel
-    base = os.getenv("OLLAMA_API_SERVER_URL", "http://ollama:11434")
     raw_capture = args.capture.read_bytes()
     data = json.loads(raw_capture)
-    models = Client(host=base).list().models
-    digest = next((m.digest for m in models if m.model in (args.judge, args.judge + ":latest")), None)
-    if not digest:
-        raise SystemExit(f"Judge model {args.judge} not installed; pull it first")
-    overlaps = model_overlap(data, args.judge, digest)
-    if "generation-or-embedding" in overlaps:
-        raise SystemExit("Use a judge different from the RAG models")
-    if "agent" in overlaps and not args.allow_agent_judge_overlap:
-        raise SystemExit("Judge equals the agent model; choose another judge or explicitly allow overlap")
-
-    judge = OllamaModel(model=args.judge, base_url=base, temperature=0,
-                        generation_kwargs={"num_ctx": 8192})
+    gateway = None
     atomic = None
-    if args.protocol == "atomic":
-        from evaluation.atomic_judge import AtomicJudge
-        atomic = AtomicJudge(Client(host=base, timeout=300), args.judge)
+    if args.provider == "openai":
+        from evaluation.openai_judge import OpenAIJudge, DEFAULT_MODEL, deepeval_adapter
+        args.judge = args.judge or DEFAULT_MODEL
+        overlaps = model_overlap(data, args.judge, "__no_local_digest__")
+        if overlaps:
+            raise SystemExit("Use an independent judge")
+        gateway = OpenAIJudge(args.judge, args.reasoning_effort, args.max_calls,
+                              args.max_usd, args.max_output_tokens, args.input_price, args.output_price)
+        judge = deepeval_adapter(gateway)
+        if args.protocol == "atomic":
+            from evaluation.atomic_judge import AtomicJudge
+            atomic = AtomicJudge(None, args.judge, gateway=gateway)
+    else:
+        from ollama import Client
+        from deepeval.models import OllamaModel
+        args.judge = args.judge or os.getenv("EVAL_JUDGE_MODEL", "qwen2.5:7b")
+        base = os.getenv("OLLAMA_API_SERVER_URL", "http://ollama:11434")
+        models = Client(host=base).list().models
+        digest = next((m.digest for m in models if m.model in (args.judge, args.judge + ":latest")), None)
+        if not digest:
+            raise SystemExit(f"Judge model {args.judge} not installed; pull it first")
+        overlaps = model_overlap(data, args.judge, digest)
+        if "generation-or-embedding" in overlaps:
+            raise SystemExit("Use a judge different from the RAG models")
+        if "agent" in overlaps and not args.allow_agent_judge_overlap:
+            raise SystemExit("Judge equals the agent model; choose another judge or explicitly allow overlap")
+        judge = OllamaModel(model=args.judge, base_url=base, temperature=0,
+                            generation_kwargs={"num_ctx": 8192})
+        if args.protocol == "atomic":
+            from evaluation.atomic_judge import AtomicJudge
+            atomic = AtomicJudge(Client(host=base, timeout=300), args.judge)
     rows = []
     for row in data["cases"]:
         print(f"Score {row['repeat']}: {row['case']['id']}", file=sys.stderr, flush=True)
         rows.append(evaluate_row(row, judge, atomic))
     summary = summarize(rows)
-    report = {**data, "judge": {"model": args.judge, "digest": digest, "temperature": 0, "num_ctx": 8192},
+    judge_metadata = (gateway.metadata() if gateway is not None else
+                      {"provider": "ollama", "model": args.judge, "digest": digest, "temperature": 0, "num_ctx": 8192})
+    report = {**data, "judge": judge_metadata,
               "deepeval": version("deepeval"), "threshold": THRESHOLD,
               "cases": rows, "summary": summary,
               "capture_sha256": sha256(raw_capture),
@@ -152,10 +175,20 @@ def main():
             protocol=a.PROTOCOL,
             atomic_source_sha256=sha256(Path(a.__file__).read_bytes()),
             rubric_sha256=sha256(a.RUBRIC.read_bytes()),
-            pydantic=version("pydantic"), ollama_client=version("ollama"),
-            max_output=a.MAX_OUTPUT, max_attempts=a.MAX_ATTEMPTS,
+            pydantic=version("pydantic"),
+            max_output=gateway.max_output if gateway is not None else a.MAX_OUTPUT,
+            max_attempts=a.MAX_ATTEMPTS,
             retained_deepeval_metrics=["answer_relevancy", "contextual_precision"],
         )
+    if gateway is not None:
+        report["judge_usage"] = gateway.usage()
+        report["evaluator"].update(
+            openai_sdk=version("openai"),
+            provider_source_sha256=sha256(Path(__file__).with_name("openai_judge.py").read_bytes()),
+        )
+        print("OpenAI usage:", json.dumps(report["judge_usage"]), file=sys.stderr)
+    elif atomic is not None:
+        report["evaluator"]["ollama_client"] = version("ollama")
     if args.source_run:
         report["source_run"] = args.source_run
     if data.get("kind") == "judge-calibration":
@@ -173,7 +206,8 @@ def main():
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     for name, result in summary.items():
         print(f"{name}: {result['mean']} ({result['scored']}/{result['applicable']} scored, {result['errors']} errors)", file=sys.stderr)
-    if any(m["errors"] for m in summary.values()) or not report.get("calibration", {}).get("passed", True):
+    if (any(m["errors"] for m in summary.values()) or not report.get("calibration", {}).get("passed", True)
+            or (gateway is not None and gateway.stopped)):
         raise SystemExit(2)
 
 
