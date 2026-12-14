@@ -123,3 +123,7 @@ python3 -m evaluation.record_run v5c --change "Stronger agent model" --notes "Qw
 ```
 
 The agent and the judge share the same model in this experiment. Keep these results labelled accordingly. The [tuning log](../docs/RAG_TUNING.md) records the final decision: keep V3 classic dense RAG for deployment, retain V5b/V5c for opt-in experiments, and preserve local reports for future independent rescoring. No reindexing or production model change is required.
+
+## MLflow tracking
+
+Once a run is recorded in `evaluation/history.json`, import it into the optional local tracking service using `./llmops/run.sh import --run NAME --with-reports`. See [LLMOps instructions](../llmops/README.md). Capture and scoring remain independent of tracking, so an unavailable MLflow server cannot invalidate a completed evaluation.

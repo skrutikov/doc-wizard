@@ -16,6 +16,7 @@ from pydantic_ai.profiles.openai import OpenAIModelProfile
 from pydantic_ai.usage import UsageLimits
 from starlette.concurrency import run_in_threadpool
 
+from src import tracing
 from src.constants import AGENT_MODEL, OLLAMA_API_SERVER_URL
 
 logger = logging.getLogger("uvicorn.error.docwizard.agent")
@@ -231,16 +232,25 @@ async def plan_evidence(question, initial, search):
             planner = create_agent(client)
             selector = create_agent(client, selection=True)
 
-            async def run_agent(agent, prompt):
-                with fail_after(DECISION_TIMEOUT):
-                    result = await agent.run(prompt, usage_limits=UsageLimits(request_limit=1))
-                return result.output
+            async def run_agent(agent, prompt, name):
+                with tracing.span(name, "LLM", prompt=tracing.text(prompt)) as trace_span:
+                    tracing.model(trace_span, AGENT_MODEL)
+                    with fail_after(DECISION_TIMEOUT):
+                        result = await agent.run(prompt, usage_limits=UsageLimits(request_limit=1))
+                    if tracing.ENABLED:
+                        usage = result.usage()
+                        trace_span.usage(usage.input_tokens, usage.output_tokens)
+                        if isinstance(result.output, Decision):
+                            trace_span.outputs.update(action=result.output.action, query=tracing.text(result.output.query))
+                        else:
+                            trace_span.outputs["keep_ids"] = result.output.keep_ids
+                    return result.output
 
             async def decide(prompt):
-                return await run_agent(planner, prompt)
+                return await run_agent(planner, prompt, "search planner")
 
             async def choose(prompt):
-                return await run_agent(selector, prompt)
+                return await run_agent(selector, prompt, "evidence selector")
 
             return await select_evidence(question, initial, search, decide, choose)
     except Exception as exc:

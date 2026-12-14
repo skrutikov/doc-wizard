@@ -37,6 +37,10 @@ Classic dense RAG (V3) is the default for local and VPS use. Optional bounded ag
 
 See the [RAG tuning log](docs/RAG_TUNING.md) for measured progress and experiment comparisons.
 
+## LLMOps
+
+[MLflow tracking](llmops/README.md): optional local experiment dashboard, historical run import, metrics, verified evaluation artifacts and native RAG traces. No production service changes.
+
 ## Deployment
 
 The password-protected demo is available at https://doc-wizard.krutikov.com. GitHub Actions tests the application, publishes container images to GHCR and deploys a digest-pinned release on the configured production branch.

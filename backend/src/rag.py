@@ -9,6 +9,7 @@ import time
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from dataclasses import dataclass
 from functools import lru_cache
 from uuid import uuid4
@@ -18,6 +19,7 @@ import torch
 from anyio import CancelScope
 from starlette.concurrency import run_in_threadpool
 
+from src import tracing
 from src.constants import (
     CHAT_MODEL,
     EMBEDDING_MODEL,
@@ -126,12 +128,16 @@ def rewrite_query(chat_history: list[str]) -> str:
         "latest_question": latest,
     }, ensure_ascii=False)
     try:
-        response = ollama_client.chat(
-            model=CHAT_MODEL, messages=[{"role": "system", "content": instruction},
-                                        {"role": "user", "content": prompt}],
-            options={"temperature": 0, "num_predict": 128},
-        )
-        rewritten = response["message"]["content"].strip().strip('"')
+        with tracing.span("query rewriting", "LLM", question=tracing.text(latest)) as trace_span:
+            tracing.model(trace_span, CHAT_MODEL)
+            response = ollama_client.chat(
+                model=CHAT_MODEL, messages=[{"role": "system", "content": instruction},
+                                            {"role": "user", "content": prompt}],
+                options={"temperature": 0, "num_predict": 128},
+            )
+            trace_span.ollama_usage(response)
+            rewritten = response["message"]["content"].strip().strip('"')
+            trace_span.outputs.update(rewritten_question=tracing.text(rewritten), changed=rewritten != latest)
         if not rewritten or len(rewritten) > 4000 or "\n" in rewritten:
             return latest
         return rewritten
@@ -263,7 +269,7 @@ def hybrid_rank(chunks: list[dict], cosine: list[float], query: str,
     return ranked[:top_k], lexical, fused
 
 
-def retrieve_chunks(
+def _retrieve_chunks(
     chat_history: list[str],
     chunks: list[dict],
     embeddings: torch.Tensor,
@@ -291,7 +297,12 @@ def retrieve_chunks(
     score_rows = []
     for query in queries:
         try:
-            vector = ollama_client.embed(model=EMBEDDING_MODEL, input=query)["embeddings"][0]
+            with tracing.span("query embedding", "EMBEDDING", query=tracing.text(query)) as trace_span:
+                tracing.model(trace_span, EMBEDDING_MODEL)
+                response = ollama_client.embed(model=EMBEDDING_MODEL, input=query)
+                vector = response["embeddings"][0]
+                trace_span.outputs["dimensions"] = len(vector)
+                trace_span.ollama_usage(response)
         except Exception as exc:
             raise RAGServiceError("Embedding service unavailable") from exc
         vector_tensor = torch.as_tensor(vector, dtype=embeddings.dtype).unsqueeze(0)
@@ -333,6 +344,23 @@ def retrieve_chunks(
                 json.dumps([{"chunk_id": c["chunk_id"], "score": c["score"],
                              "role": c["retrieval_role"]} for c in result], separators=(",", ":")))
     return result
+
+    
+def retrieve_chunks(chat_history: list[str], chunks: list[dict], embeddings: torch.Tensor,
+                    top_k: int = TOP_K, min_similarity: float = MIN_SIMILARITY,
+                    neighbor_window: int = NEIGHBOR_WINDOW, max_context_chunks: int = MAX_CONTEXT_CHUNKS,
+                    *, resolved_question: str | None = None, strategy: str | None = None) -> list[dict]:
+    with tracing.span("document retrieval", "RETRIEVER",
+                      query=tracing.text(latest_question(chat_history)) if chat_history else None,
+                      strategy=strategy or RETRIEVAL_STRATEGY, top_k=top_k,
+                      min_similarity=min_similarity, candidate_count=len(chunks)) as trace_span:
+        result = _retrieve_chunks(chat_history, chunks, embeddings, top_k, min_similarity,
+                                  neighbor_window, max_context_chunks,
+                                  resolved_question=resolved_question, strategy=strategy)
+        trace_span.outputs.update(sources=tracing.source_summary(result))
+        if tracing.CONTENT:
+            trace_span.outputs["passages"] = [tracing.text(c["text"]) for c in result]
+        return result
 
 
 SYSTEM_PROMPT = """You are DocWizard, a document question-answering assistant.
@@ -407,23 +435,33 @@ async def build_agent_messages(chat_history: list[str]) -> PreparedPrompt:
                                embeddings[indices], resolved_question=query,
                                top_k=3, neighbor_window=0)
 
-    result = await plan_evidence(resolved, relevant, search)
+    with tracing.span("agentic evidence planning", "AGENT", question=tracing.text(resolved),
+                      initial_count=len(relevant)) as trace_span:
+        result = await plan_evidence(resolved, relevant, search)
+        trace_span.outputs.update({key: result.trace[key] for key in
+            ("status", "search_stop", "search_calls", "decision_calls", "selection_calls",
+             "new_chunks", "new_chunks_used", "selection_status") if key in result.trace})
+        trace_span.outputs["sources"] = tracing.source_summary(result.evidence)
     # The planner can select only existing records. Reissue citation labels in
     # final context order; generation and evaluation see the same evidence.
     selected = [{**c, "citation": f"S{i}"} for i, c in enumerate(result.evidence, 1)]
     return format_prompt(chat_history, resolved, selected, result.trace)
 
 
-def get_response(chat_history: list[str]) -> tuple[str, list[dict]]:
+def _get_response(chat_history: list[str]) -> tuple[str, list[dict]]:
     prepared = (asyncio.run(build_agent_messages(chat_history)) if RAG_MODE == "agentic"
                 else build_messages(chat_history))
     if not prepared.sources:
         return NO_EVIDENCE, []
     try:
-        response = ollama_client.chat(model=CHAT_MODEL, messages=prepared.messages)
-        answer = response["message"]["content"].strip()
-        if not answer:
-            raise RAGServiceError("LLM returned an empty response")
+        with tracing.span("answer generation", "LLM", prompt=tracing.text(prepared.messages[-1]["content"])) as trace_span:
+            tracing.model(trace_span, CHAT_MODEL)
+            response = ollama_client.chat(model=CHAT_MODEL, messages=prepared.messages)
+            trace_span.ollama_usage(response)
+            answer = response["message"]["content"].strip()
+            if not answer:
+                raise RAGServiceError("LLM returned an empty response")
+            trace_span.outputs.update(answer=tracing.text(answer), characters=len(answer))
         return answer, prepared.sources
     except RAGServiceError:
         raise
@@ -431,13 +469,18 @@ def get_response(chat_history: list[str]) -> tuple[str, list[dict]]:
         raise RAGServiceError("Chat model unavailable") from exc
 
 
-async def stream_response(chat_history: list[str]) -> AsyncIterator[str | RetrievedSources]:
+async def _stream_response(chat_history: list[str]) -> AsyncIterator[str | RetrievedSources]:
     prepared = (await build_agent_messages(chat_history) if RAG_MODE == "agentic"
                 else await run_in_threadpool(build_messages, chat_history))
     if not prepared.sources:
         yield NO_EVIDENCE
         yield RetrievedSources([], prepared.resolved_question, prepared.agent_trace)
         return
+    # Explicit span lifecycle: never hold a ContextVar token across a yielded SSE chunk.
+    generation = tracing.child("answer generation", "LLM", prompt=tracing.text(prepared.messages[-1]["content"]))
+    tracing.model(generation, CHAT_MODEL)
+    size = 0
+    content = ""
     try:
         stream = await async_ollama_client.chat(
             model=CHAT_MODEL, messages=prepared.messages, stream=True
@@ -449,8 +492,12 @@ async def stream_response(chat_history: list[str]) -> AsyncIterator[str | Retrie
                 text = part["message"]["content"]
                 if text:
                     has_text = has_text or bool(text.strip())
+                    size += len(text)
+                    if tracing.CONTENT:
+                        content = (content + text)[:tracing.MAX_TEXT]
                     yield text
                 if part["done"]:
+                    generation.ollama_usage(part)
                     done = True
                     break
         finally:
@@ -460,8 +507,83 @@ async def stream_response(chat_history: list[str]) -> AsyncIterator[str | Retrie
             raise RAGServiceError("LLM stream ended before completion")
         if not has_text:
             raise RAGServiceError("LLM returned an empty response")
+        generation.outputs.update(answer=tracing.text(content), characters=size)
+        generation.finish()
         yield RetrievedSources(prepared.sources, prepared.resolved_question, prepared.agent_trace)
-    except RAGServiceError:
+    except BaseException as exc:
+        generation.outputs["characters"] = size
+        generation.finish(exc)
+        if isinstance(exc, Exception) and not isinstance(exc, RAGServiceError):
+            raise RAGServiceError("Chat model unavailable") from exc
         raise
-    except Exception as exc:
-        raise RAGServiceError("Chat model unavailable") from exc
+    finally:
+        generation.finish()
+
+
+def _request_span(chat_history, streaming):
+    return tracing.root("RAG request", question=tracing.text(latest_question(chat_history)) if chat_history else None,
+                        history_messages=len(chat_history), streaming=streaming,
+                        rag_mode=RAG_MODE, retrieval_strategy=RETRIEVAL_STRATEGY, model=CHAT_MODEL)
+
+
+def get_response(chat_history: list[str]) -> tuple[str, list[dict]]:
+    if not tracing.ENABLED:
+        return _get_response(chat_history)
+    record = _request_span(chat_history, False)
+    error = None
+    try:
+        with tracing.activate(record):
+            answer, sources = _get_response(chat_history)
+        record.outputs.update(answer=tracing.text(answer), characters=len(answer),
+                              sources=tracing.source_summary(sources), no_evidence=not sources)
+        return answer, sources
+    except BaseException as exc:
+        error = exc
+        raise
+    finally:
+        tracing.complete(record, error)
+
+
+async def stream_response(chat_history: list[str]) -> AsyncIterator[str | RetrievedSources]:
+    if not tracing.ENABLED:
+        async with aclosing(_stream_response(chat_history)) as stream:
+            async for event in stream:
+                yield event
+        return
+    record = _request_span(chat_history, True)
+    stream = _stream_response(chat_history)
+    error = None
+    content = ""
+    size = 0
+    first = None
+    try:
+        while True:
+            # Activate in this task only while advancing the underlying generator.
+            # Closing the outer iterator from another task is safe.
+            with tracing.activate(record):
+                try:
+                    event = await anext(stream)
+                except StopAsyncIteration:
+                    break
+            if isinstance(event, RetrievedSources):
+                record.outputs.update(sources=tracing.source_summary(event.sources),
+                                      no_evidence=not event.sources)
+            else:
+                if first is None and event:
+                    first = (time.time_ns() - record.started) / 1e6
+                size += len(event)
+                if tracing.CONTENT:
+                    content = (content + event)[:tracing.MAX_TEXT]
+            yield event
+    except BaseException as exc:
+        error = exc
+        raise
+    finally:
+        try:
+            with CancelScope(shield=True), tracing.activate(record):
+                await stream.aclose()
+        finally:
+            record.outputs.update(characters=size, answer=tracing.text(content))
+            if first is not None:
+                record.attributes["docwizard.first_text_ms"] = first
+            tracing.complete(record, error)
