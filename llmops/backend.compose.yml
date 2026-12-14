@@ -1,0 +1,21 @@
+services:
+  backend:
+    build:
+      args:
+        PYTHON_VERSION: "3.12"
+        WITH_MLFLOW: "true"
+    environment:
+      DOCWIZARD_TRACE: "true"
+      DOCWIZARD_TRACE_CONTENT: ${DOCWIZARD_TRACE_CONTENT:-false}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_ENABLE_TELEMETRY: "false"
+      MLFLOW_ENABLE_ASYNC_TRACE_LOGGING: "false"
+      MLFLOW_HTTP_REQUEST_TIMEOUT: "3"
+      MLFLOW_HTTP_REQUEST_MAX_RETRIES: "0"
+    networks:
+      - default
+      - llmops
+networks:
+  llmops:
+    external: true
+    name: docwizard-llmops_default

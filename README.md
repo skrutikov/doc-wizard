@@ -39,7 +39,7 @@ See the [RAG tuning log](docs/RAG_TUNING.md) for measured progress and experimen
 
 ## LLMOps
 
-[MLflow tracking](llmops/README.md): optional local experiment dashboard, historical run import, metrics, parameters and verified evaluation artifacts. No production service changes.
+[MLflow tracking](llmops/README.md): optional local experiment dashboard, historical run import, metrics, verified evaluation artifacts and native RAG traces. No production service changes.
 
 ## Deployment
 

@@ -38,10 +38,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash -n llmops/run.sh && python3 -m unittest discover -s llmops/tests
-      - run: docker compose -f llmops/compose.yml config --quiet
+      - run: docker compose -f llmops/compose.yml config --quiet && docker compose -f docker-compose.yml -f llmops/backend.compose.yml config --quiet
       - run: ./llmops/run.sh up
       - run: ./llmops/run.sh import && ./llmops/run.sh import
       - run: docker compose -f llmops/compose.yml run --rm -T --entrypoint python importer -m llmops.smoke
+      - run: docker compose -f llmops/compose.yml run --rm -T -v "$PWD/backend/src:/input/backend/src:ro" -e PYTHONPATH=/input/backend:/app --entrypoint python importer -m llmops.trace_smoke
       - if: failure()
         run: ./llmops/run.sh logs
       - if: always()

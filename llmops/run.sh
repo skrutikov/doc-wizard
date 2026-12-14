@@ -13,6 +13,15 @@ case "${1:-}" in
     shift
     "${compose[@]}" run --rm -T importer "$@"
     ;;
+  trace-on)
+    shift
+    "${compose[@]}" up -d --wait mlflow
+    docker compose -f docker-compose.yml -f llmops/backend.compose.yml up -d --no-deps --build backend "$@"
+    ;;
+  trace-off)
+    shift
+    docker compose -f docker-compose.yml up -d --no-deps --build backend "$@"
+    ;;
   down)
     shift
     "${compose[@]}" down "$@"
@@ -22,7 +31,7 @@ case "${1:-}" in
     "${compose[@]}" logs "$@" mlflow
     ;;
   *)
-    echo "Usage: $0 up|import [--run NAME] [--with-reports]|down|logs" >&2
+    echo "Usage: $0 up|import [--run NAME] [--with-reports]|trace-on|trace-off|down|logs" >&2
     exit 2
     ;;
 esac
